@@ -60,7 +60,7 @@
 /******/ 	__webpack_require__.p = "dist";
 /******/
 /******/ 	// Load entry module and return exports
-/******/ 	return __webpack_require__(__webpack_require__.s = 4);
+/******/ 	return __webpack_require__(__webpack_require__.s = 5);
 /******/ })
 /************************************************************************/
 /******/ ([
@@ -97,34 +97,78 @@ var Constants = {
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_lodash__ = __webpack_require__(2);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_lodash___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_0_lodash__);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__constants__ = __webpack_require__(0);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__expression__ = __webpack_require__(11);
+
 
 
 var Common;
 (function (Common) {
     /**
-     * @description Executa o eval alterando as propriedades do source para seus determinados valores dentro do contexto.
-     * @param source
-     * @param context
+     * @description Avalia uma expressão segura no contexto informado, sem
+     * avaliação dinâmica de código. O nome é mantido por compatibilidade.
+     * @param source Expressão (caminho, literal ou operação) a ser avaliada.
+     * @param context Objeto/escopo a partir do qual os identificadores são resolvidos.
      */
     function evalInContext(source, context) {
-        if (source) {
-            source.split(' ').forEach(function (word) {
-                var firstKey = getFirstKey(word);
-                if (firstKey && word && context && context.hasOwnProperty(firstKey)) {
-                    word = word.split('(').join('').split(')').join('').replace(/!/g, '');
-                    var value = __WEBPACK_IMPORTED_MODULE_0_lodash__["get"](context, word.replace(/ /g, ''));
-                    if (window['capivara'].isString(value)) {
-                        source = source.replace(word, value != null ? "'" + value + "'" : null);
-                    }
-                    else {
-                        source = source.replace(word, value != null ? value : null);
-                    }
-                }
-            });
-        }
-        return eval(source.replace(/NaN/, 0));
+        return Object(__WEBPACK_IMPORTED_MODULE_2__expression__["a" /* evaluateExpression */])(source, context);
     }
     Common.evalInContext = evalInContext;
+    function evaluateExpressionInContext(source, context) {
+        return Object(__WEBPACK_IMPORTED_MODULE_2__expression__["a" /* evaluateExpression */])(source, context);
+    }
+    Common.evaluateExpressionInContext = evaluateExpressionInContext;
+    /**
+     * @description Divide `source` pelo delimitador somente no nível mais
+     * externo (respeitando parênteses, colchetes, chaves e strings).
+     */
+    function splitTopLevel(source, delimiter) {
+        if (delimiter === void 0) { delimiter = ','; }
+        var parts = [];
+        var current = '';
+        var depthParen = 0, depthBracket = 0, depthBrace = 0;
+        var quote = null;
+        var escaped = false;
+        var text = source || '';
+        for (var i = 0; i < text.length; i++) {
+            var ch = text.charAt(i);
+            if (quote) {
+                current += ch;
+                if (escaped)
+                    escaped = false;
+                else if (ch === '\\')
+                    escaped = true;
+                else if (ch === quote)
+                    quote = null;
+                continue;
+            }
+            if (ch === '\'' || ch === '"') {
+                quote = ch;
+                current += ch;
+                continue;
+            }
+            if (ch === '(')
+                depthParen++;
+            else if (ch === ')')
+                depthParen--;
+            else if (ch === '[')
+                depthBracket++;
+            else if (ch === ']')
+                depthBracket--;
+            else if (ch === '{')
+                depthBrace++;
+            else if (ch === '}')
+                depthBrace--;
+            if (ch === delimiter && depthParen === 0 && depthBracket === 0 && depthBrace === 0) {
+                parts.push(current);
+                current = '';
+                continue;
+            }
+            current += ch;
+        }
+        parts.push(current);
+        return parts;
+    }
+    Common.splitTopLevel = splitTopLevel;
     function getFirstKey(str) {
         var firstKey = (str.indexOf('.') != -1 ? str.substring(0, str.indexOf('.')) : str).replace(/ /g, '');
         return firstKey.split('(').join('').split(')').join('').replace(/!/g, '');
@@ -174,13 +218,16 @@ var Common;
     function executeFunctionCallback(element, attribute) {
         var callback = getCallbackClick(element, attribute);
         if (callback && !isNative(callback)) {
-            var params = attribute.substring(attribute.indexOf('(') + 1, attribute.length - 1), args_1 = [];
-            var context_1 = getScope(element);
-            params.split(',').forEach(function (param) {
-                var valueScope = evalInContext(param, context_1.scope);
-                args_1.push(valueScope == undefined ? evalInContext(param, context_1.scope) : valueScope);
-            });
-            return callback.call.apply(callback, [context_1.scope[context_1.mapDom.element.$instance.config.controllerAs]].concat(args_1));
+            var openIndex = attribute.indexOf('(');
+            var closeIndex = attribute.lastIndexOf(')');
+            var params = (openIndex !== -1 && closeIndex > openIndex) ? attribute.substring(openIndex + 1, closeIndex) : '';
+            var args_1 = [];
+            if (params.trim()) {
+                splitTopLevel(params).forEach(function (param) {
+                    args_1.push(evalInContext(param.trim(), getScope(element).scope));
+                });
+            }
+            return callback.call.apply(callback, [getScope(element).scope[getScope(element).mapDom.element.$instance.config.controllerAs]].concat(args_1));
         }
     }
     Common.executeFunctionCallback = executeFunctionCallback;
@@ -234,7 +281,7 @@ var Common;
 /* WEBPACK VAR INJECTION */(function(global, module) {var __WEBPACK_AMD_DEFINE_RESULT__;/**
  * @license
  * Lodash <https://lodash.com/>
- * Copyright JS Foundation and other contributors <https://js.foundation/>
+ * Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
  * Released under MIT license <https://lodash.com/license>
  * Based on Underscore.js 1.8.3 <http://underscorejs.org/LICENSE>
  * Copyright Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors
@@ -245,14 +292,16 @@ var Common;
   var undefined;
 
   /** Used as the semantic version number. */
-  var VERSION = '4.17.5';
+  var VERSION = '4.18.1';
 
   /** Used as the size to enable large array optimizations. */
   var LARGE_ARRAY_SIZE = 200;
 
   /** Error message constants. */
   var CORE_ERROR_TEXT = 'Unsupported core-js use. Try https://npms.io/search?q=ponyfill.',
-      FUNC_ERROR_TEXT = 'Expected a function';
+      FUNC_ERROR_TEXT = 'Expected a function',
+      INVALID_TEMPL_VAR_ERROR_TEXT = 'Invalid `variable` option passed into `_.template`',
+      INVALID_TEMPL_IMPORTS_ERROR_TEXT = 'Invalid `imports` option passed into `_.template`';
 
   /** Used to stand-in for `undefined` hash values. */
   var HASH_UNDEFINED = '__lodash_hash_undefined__';
@@ -385,10 +434,11 @@ var Common;
   var reRegExpChar = /[\\^$.*+?()[\]{}|]/g,
       reHasRegExpChar = RegExp(reRegExpChar.source);
 
-  /** Used to match leading and trailing whitespace. */
-  var reTrim = /^\s+|\s+$/g,
-      reTrimStart = /^\s+/,
-      reTrimEnd = /\s+$/;
+  /** Used to match leading whitespace. */
+  var reTrimStart = /^\s+/;
+
+  /** Used to match a single whitespace character. */
+  var reWhitespace = /\s/;
 
   /** Used to match wrap detail comments. */
   var reWrapComment = /\{(?:\n\/\* \[wrapped with .+\] \*\/)?\n?/,
@@ -397,6 +447,18 @@ var Common;
 
   /** Used to match words composed of alphanumeric characters. */
   var reAsciiWord = /[^\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]+/g;
+
+  /**
+   * Used to validate the `validate` option in `_.template` variable.
+   *
+   * Forbids characters which could potentially change the meaning of the function argument definition:
+   * - "()," (modification of function parameters)
+   * - "=" (default value)
+   * - "[]{}" (destructuring of function parameters)
+   * - "/" (beginning of a comment)
+   * - whitespace
+   */
+  var reForbiddenIdentifierChars = /[()=,{}\[\]\/\s]/;
 
   /** Used to match backslashes in property paths. */
   var reEscapeChar = /\\(\\)?/g;
@@ -509,7 +571,7 @@ var Common;
   var reHasUnicode = RegExp('[' + rsZWJ + rsAstralRange  + rsComboRange + rsVarRange + ']');
 
   /** Used to detect strings that need a more robust regexp to match words. */
-  var reHasUnicodeWord = /[a-z][A-Z]|[A-Z]{2,}[a-z]|[0-9][a-zA-Z]|[a-zA-Z][0-9]|[^a-zA-Z0-9 ]/;
+  var reHasUnicodeWord = /[a-z][A-Z]|[A-Z]{2}[a-z]|[0-9][a-zA-Z]|[a-zA-Z][0-9]|[^a-zA-Z0-9 ]/;
 
   /** Used to assign default `context` object properties. */
   var contextProps = [
@@ -669,6 +731,14 @@ var Common;
   /** Used to access faster Node.js helpers. */
   var nodeUtil = (function() {
     try {
+      // Use `util.types` for Node.js 10+.
+      var types = freeModule && freeModule.require && freeModule.require('util').types;
+
+      if (types) {
+        return types;
+      }
+
+      // Legacy `process.binding('util')` for Node.js < 10.
       return freeProcess && freeProcess.binding && freeProcess.binding('util');
     } catch (e) {}
   }());
@@ -1219,6 +1289,19 @@ var Common;
   }
 
   /**
+   * The base implementation of `_.trim`.
+   *
+   * @private
+   * @param {string} string The string to trim.
+   * @returns {string} Returns the trimmed string.
+   */
+  function baseTrim(string) {
+    return string
+      ? string.slice(0, trimmedEndIndex(string) + 1).replace(reTrimStart, '')
+      : string;
+  }
+
+  /**
    * The base implementation of `_.unary` without support for storing metadata.
    *
    * @private
@@ -1450,20 +1533,6 @@ var Common;
   }
 
   /**
-   * Gets the value at `key`, unless `key` is "__proto__".
-   *
-   * @private
-   * @param {Object} object The object to query.
-   * @param {string} key The key of the property to get.
-   * @returns {*} Returns the property value.
-   */
-  function safeGet(object, key) {
-    return key == '__proto__'
-      ? undefined
-      : object[key];
-  }
-
-  /**
    * Converts `set` to an array of its values.
    *
    * @private
@@ -1563,6 +1632,21 @@ var Common;
     return hasUnicode(string)
       ? unicodeToArray(string)
       : asciiToArray(string);
+  }
+
+  /**
+   * Used by `_.trim` and `_.trimEnd` to get the index of the last non-whitespace
+   * character of `string`.
+   *
+   * @private
+   * @param {string} string The string to inspect.
+   * @returns {number} Returns the index of the last non-whitespace character.
+   */
+  function trimmedEndIndex(string) {
+    var index = string.length;
+
+    while (index-- && reWhitespace.test(string.charAt(index))) {}
+    return index;
   }
 
   /**
@@ -1948,6 +2032,10 @@ var Common;
      * By default, the template delimiters used by lodash are like those in
      * embedded Ruby (ERB) as well as ES2015 template strings. Change the
      * following template settings to use alternative delimiters.
+     *
+     * **Security:** See
+     * [threat model](https://github.com/lodash/lodash/blob/main/threat-model.md)
+     * — `_.template` is insecure and will be removed in v5.
      *
      * @static
      * @memberOf _
@@ -2497,7 +2585,7 @@ var Common;
      * @name has
      * @memberOf SetCache
      * @param {*} value The value to search for.
-     * @returns {number} Returns `true` if `value` is found, else `false`.
+     * @returns {boolean} Returns `true` if `value` is found, else `false`.
      */
     function setCacheHas(value) {
       return this.__data__.has(value);
@@ -2910,16 +2998,10 @@ var Common;
         value.forEach(function(subValue) {
           result.add(baseClone(subValue, bitmask, customizer, subValue, value, stack));
         });
-
-        return result;
-      }
-
-      if (isMap(value)) {
+      } else if (isMap(value)) {
         value.forEach(function(subValue, key) {
           result.set(key, baseClone(subValue, bitmask, customizer, key, value, stack));
         });
-
-        return result;
       }
 
       var keysFunc = isFull
@@ -3843,8 +3925,8 @@ var Common;
         return;
       }
       baseFor(source, function(srcValue, key) {
+        stack || (stack = new Stack);
         if (isObject(srcValue)) {
-          stack || (stack = new Stack);
           baseMergeDeep(object, source, key, srcIndex, baseMerge, customizer, stack);
         }
         else {
@@ -3920,7 +4002,7 @@ var Common;
           if (isArguments(objValue)) {
             newValue = toPlainObject(objValue);
           }
-          else if (!isObject(objValue) || (srcIndex && isFunction(objValue))) {
+          else if (!isObject(objValue) || isFunction(objValue)) {
             newValue = initCloneObject(srcValue);
           }
         }
@@ -3964,8 +4046,21 @@ var Common;
      * @returns {Array} Returns the new sorted array.
      */
     function baseOrderBy(collection, iteratees, orders) {
+      if (iteratees.length) {
+        iteratees = arrayMap(iteratees, function(iteratee) {
+          if (isArray(iteratee)) {
+            return function(value) {
+              return baseGet(value, iteratee.length === 1 ? iteratee[0] : iteratee);
+            };
+          }
+          return iteratee;
+        });
+      } else {
+        iteratees = [identity];
+      }
+
       var index = -1;
-      iteratees = arrayMap(iteratees.length ? iteratees : [identity], baseUnary(getIteratee()));
+      iteratees = arrayMap(iteratees, baseUnary(getIteratee()));
 
       var result = baseMap(collection, function(value, key, collection) {
         var criteria = arrayMap(iteratees, function(iteratee) {
@@ -4222,6 +4317,10 @@ var Common;
         var key = toKey(path[index]),
             newValue = value;
 
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+          return object;
+        }
+
         if (index != lastIndex) {
           var objValue = nested[key];
           newValue = customizer ? customizer(objValue, key, nested) : undefined;
@@ -4374,11 +4473,14 @@ var Common;
      *  into `array`.
      */
     function baseSortedIndexBy(array, value, iteratee, retHighest) {
-      value = iteratee(value);
-
       var low = 0,
-          high = array == null ? 0 : array.length,
-          valIsNaN = value !== value,
+          high = array == null ? 0 : array.length;
+      if (high === 0) {
+        return 0;
+      }
+
+      value = iteratee(value);
+      var valIsNaN = value !== value,
           valIsNull = value === null,
           valIsSymbol = isSymbol(value),
           valIsUndefined = value === undefined;
@@ -4553,8 +4655,34 @@ var Common;
      */
     function baseUnset(object, path) {
       path = castPath(path, object);
-      object = parent(object, path);
-      return object == null || delete object[toKey(last(path))];
+
+      // Prevent prototype pollution:
+      // https://github.com/lodash/lodash/security/advisories/GHSA-xxjr-mmjv-4gpg
+      // https://github.com/lodash/lodash/security/advisories/GHSA-f23m-r3pf-42rh
+      var index = -1,
+          length = path.length;
+
+      if (!length) {
+        return true;
+      }
+
+      while (++index < length) {
+        var key = toKey(path[index]);
+
+        // Always block "__proto__" anywhere in the path if it's not expected
+        if (key === '__proto__' && !hasOwnProperty.call(object, '__proto__')) {
+          return false;
+        }
+
+        // Block constructor/prototype as non-terminal traversal keys to prevent
+        // escaping the object graph into built-in constructors and prototypes.
+        if ((key === 'constructor' || key === 'prototype') && index < length - 1) {
+          return false;
+        }
+      }
+
+      var obj = parent(object, path);
+      return obj == null || delete obj[toKey(last(path))];
     }
 
     /**
@@ -5661,7 +5789,7 @@ var Common;
       return function(number, precision) {
         number = toNumber(number);
         precision = precision == null ? 0 : nativeMin(toInteger(precision), 292);
-        if (precision) {
+        if (precision && nativeIsFinite(number)) {
           // Shift with exponential notation to avoid floating-point issues.
           // See [MDN](https://mdn.io/round#Examples) for more details.
           var pair = (toString(number) + 'e').split('e'),
@@ -5863,10 +5991,11 @@ var Common;
       if (arrLength != othLength && !(isPartial && othLength > arrLength)) {
         return false;
       }
-      // Assume cyclic values are equal.
-      var stacked = stack.get(array);
-      if (stacked && stack.get(other)) {
-        return stacked == other;
+      // Check that cyclic values are equal.
+      var arrStacked = stack.get(array);
+      var othStacked = stack.get(other);
+      if (arrStacked && othStacked) {
+        return arrStacked == other && othStacked == array;
       }
       var index = -1,
           result = true,
@@ -6028,10 +6157,11 @@ var Common;
           return false;
         }
       }
-      // Assume cyclic values are equal.
-      var stacked = stack.get(object);
-      if (stacked && stack.get(other)) {
-        return stacked == other;
+      // Check that cyclic values are equal.
+      var objStacked = stack.get(object);
+      var othStacked = stack.get(other);
+      if (objStacked && othStacked) {
+        return objStacked == other && othStacked == object;
       }
       var result = true;
       stack.set(object, other);
@@ -6844,6 +6974,26 @@ var Common;
     }
 
     /**
+     * Gets the value at `key`, unless `key` is "__proto__" or "constructor".
+     *
+     * @private
+     * @param {Object} object The object to query.
+     * @param {string} key The key of the property to get.
+     * @returns {*} Returns the property value.
+     */
+    function safeGet(object, key) {
+      if (key === 'constructor' && typeof object[key] === 'function') {
+        return;
+      }
+
+      if (key == '__proto__') {
+        return;
+      }
+
+      return object[key];
+    }
+
+    /**
      * Sets metadata for `func`.
      *
      * **Note:** If this function becomes hot, i.e. is invoked a lot in a short
@@ -7083,7 +7233,7 @@ var Common;
 
     /**
      * Creates an array with all falsey values removed. The values `false`, `null`,
-     * `0`, `""`, `undefined`, and `NaN` are falsey.
+     * `0`, `-0`, `0n`, `""`, `undefined`, and `NaN` are falsy.
      *
      * @static
      * @memberOf _
@@ -7622,7 +7772,7 @@ var Common;
 
       while (++index < length) {
         var pair = pairs[index];
-        result[pair[0]] = pair[1];
+        baseAssignValue(result, pair[0], pair[1]);
       }
       return result;
     }
@@ -9392,6 +9542,10 @@ var Common;
      * // The `_.property` iteratee shorthand.
      * _.filter(users, 'active');
      * // => objects for ['barney']
+     *
+     * // Combining several predicates using `_.overEvery` or `_.overSome`.
+     * _.filter(users, _.overSome([{ 'age': 36 }, ['age', 40]]));
+     * // => objects for ['fred', 'barney']
      */
     function filter(collection, predicate) {
       var func = isArray(collection) ? arrayFilter : baseFilter;
@@ -10141,15 +10295,15 @@ var Common;
      * var users = [
      *   { 'user': 'fred',   'age': 48 },
      *   { 'user': 'barney', 'age': 36 },
-     *   { 'user': 'fred',   'age': 40 },
+     *   { 'user': 'fred',   'age': 30 },
      *   { 'user': 'barney', 'age': 34 }
      * ];
      *
      * _.sortBy(users, [function(o) { return o.user; }]);
-     * // => objects for [['barney', 36], ['barney', 34], ['fred', 48], ['fred', 40]]
+     * // => objects for [['barney', 36], ['barney', 34], ['fred', 48], ['fred', 30]]
      *
      * _.sortBy(users, ['user', 'age']);
-     * // => objects for [['barney', 34], ['barney', 36], ['fred', 40], ['fred', 48]]
+     * // => objects for [['barney', 34], ['barney', 36], ['fred', 30], ['fred', 48]]
      */
     var sortBy = baseRest(function(collection, iteratees) {
       if (collection == null) {
@@ -10636,6 +10790,7 @@ var Common;
           }
           if (maxing) {
             // Handle invocations in a tight loop.
+            clearTimeout(timerId);
             timerId = setTimeout(timerExpired, wait);
             return invokeFunc(lastCallTime);
           }
@@ -12692,7 +12847,7 @@ var Common;
       if (typeof value != 'string') {
         return value === 0 ? value : +value;
       }
-      value = value.replace(reTrim, '');
+      value = baseTrim(value);
       var isBinary = reIsBinary.test(value);
       return (isBinary || reIsOctal.test(value))
         ? freeParseInt(value.slice(2), isBinary ? 2 : 8)
@@ -14277,6 +14432,8 @@ var Common;
      * **Note:** JavaScript follows the IEEE-754 standard for resolving
      * floating-point values which can produce unexpected results.
      *
+     * **Note:** If `lower` is greater than `upper`, the values are swapped.
+     *
      * @static
      * @memberOf _
      * @since 0.7.0
@@ -14290,8 +14447,15 @@ var Common;
      * _.random(0, 5);
      * // => an integer between 0 and 5
      *
+     * // when lower is greater than upper the values are swapped
+     * _.random(5, 0);
+     * // => an integer between 0 and 5
+     *
      * _.random(5);
      * // => also an integer between 0 and 5
+     *
+     * _.random(-5);
+     * // => an integer between -5 and 0
      *
      * _.random(5, true);
      * // => a floating-point number between 0 and 5
@@ -14894,6 +15058,10 @@ var Common;
      * properties may be accessed as free variables in the template. If a setting
      * object is given, it takes precedence over `_.templateSettings` values.
      *
+     * **Security:** `_.template` is insecure and should not be used. It will be
+     * removed in Lodash v5. Avoid untrusted input. See
+     * [threat model](https://github.com/lodash/lodash/blob/main/threat-model.md).
+     *
      * **Note:** In the development build `_.template` utilizes
      * [sourceURLs](http://www.html5rocks.com/en/tutorials/developertools/sourcemaps/#toc-sourceurl)
      * for easier debugging.
@@ -15001,11 +15169,17 @@ var Common;
         options = undefined;
       }
       string = toString(string);
-      options = assignInWith({}, options, settings, customDefaultsAssignIn);
+      options = assignWith({}, options, settings, customDefaultsAssignIn);
 
-      var imports = assignInWith({}, options.imports, settings.imports, customDefaultsAssignIn),
+      var imports = assignWith({}, options.imports, settings.imports, customDefaultsAssignIn),
           importsKeys = keys(imports),
           importsValues = baseValues(imports, importsKeys);
+
+      arrayEach(importsKeys, function(key) {
+        if (reForbiddenIdentifierChars.test(key)) {
+          throw new Error(INVALID_TEMPL_IMPORTS_ERROR_TEXT);
+        }
+      });
 
       var isEscaping,
           isEvaluating,
@@ -15022,9 +15196,12 @@ var Common;
       , 'g');
 
       // Use a sourceURL for easier debugging.
+      // The sourceURL gets injected into the source that's eval-ed, so be careful
+      // to normalize all kinds of whitespace, so e.g. newlines (and unicode versions of it) can't sneak in
+      // and escape the comment, thus injecting code that gets evaled.
       var sourceURL = '//# sourceURL=' +
-        ('sourceURL' in options
-          ? options.sourceURL
+        (hasOwnProperty.call(options, 'sourceURL')
+          ? (options.sourceURL + '').replace(/\s/g, ' ')
           : ('lodash.templateSources[' + (++templateCounter) + ']')
         ) + '\n';
 
@@ -15057,10 +15234,16 @@ var Common;
 
       // If `variable` is not specified wrap a with-statement around the generated
       // code to add the data object to the top of the scope chain.
-      var variable = options.variable;
+      var variable = hasOwnProperty.call(options, 'variable') && options.variable;
       if (!variable) {
         source = 'with (obj) {\n' + source + '\n}\n';
       }
+      // Throw an error if a forbidden character was found in `variable`, to prevent
+      // potential command injection attacks.
+      else if (reForbiddenIdentifierChars.test(variable)) {
+        throw new Error(INVALID_TEMPL_VAR_ERROR_TEXT);
+      }
+
       // Cleanup code by stripping empty strings.
       source = (isEvaluating ? source.replace(reEmptyStringLeading, '') : source)
         .replace(reEmptyStringMiddle, '$1')
@@ -15174,7 +15357,7 @@ var Common;
     function trim(string, chars, guard) {
       string = toString(string);
       if (string && (guard || chars === undefined)) {
-        return string.replace(reTrim, '');
+        return baseTrim(string);
       }
       if (!string || !(chars = baseToString(chars))) {
         return string;
@@ -15209,7 +15392,7 @@ var Common;
     function trimEnd(string, chars, guard) {
       string = toString(string);
       if (string && (guard || chars === undefined)) {
-        return string.replace(reTrimEnd, '');
+        return string.slice(0, trimmedEndIndex(string) + 1);
       }
       if (!string || !(chars = baseToString(chars))) {
         return string;
@@ -15763,6 +15946,9 @@ var Common;
      * values against any array or object value, respectively. See `_.isEqual`
      * for a list of supported value comparisons.
      *
+     * **Note:** Multiple values can be checked by combining several matchers
+     * using `_.overSome`
+     *
      * @static
      * @memberOf _
      * @since 3.0.0
@@ -15778,6 +15964,10 @@ var Common;
      *
      * _.filter(objects, _.matches({ 'a': 4, 'c': 6 }));
      * // => [{ 'a': 4, 'b': 5, 'c': 6 }]
+     *
+     * // Checking for several possible values
+     * _.filter(objects, _.overSome([_.matches({ 'a': 1 }), _.matches({ 'a': 4 })]));
+     * // => [{ 'a': 1, 'b': 2, 'c': 3 }, { 'a': 4, 'b': 5, 'c': 6 }]
      */
     function matches(source) {
       return baseMatches(baseClone(source, CLONE_DEEP_FLAG));
@@ -15791,6 +15981,9 @@ var Common;
      * **Note:** Partial comparisons will match empty array and empty object
      * `srcValue` values against any array or object value, respectively. See
      * `_.isEqual` for a list of supported value comparisons.
+     *
+     * **Note:** Multiple values can be checked by combining several matchers
+     * using `_.overSome`
      *
      * @static
      * @memberOf _
@@ -15808,6 +16001,10 @@ var Common;
      *
      * _.find(objects, _.matchesProperty('a', 4));
      * // => { 'a': 4, 'b': 5, 'c': 6 }
+     *
+     * // Checking for several possible values
+     * _.filter(objects, _.overSome([_.matchesProperty('a', 1), _.matchesProperty('a', 4)]));
+     * // => [{ 'a': 1, 'b': 2, 'c': 3 }, { 'a': 4, 'b': 5, 'c': 6 }]
      */
     function matchesProperty(path, srcValue) {
       return baseMatchesProperty(path, baseClone(srcValue, CLONE_DEEP_FLAG));
@@ -16031,6 +16228,10 @@ var Common;
      * Creates a function that checks if **all** of the `predicates` return
      * truthy when invoked with the arguments it receives.
      *
+     * Following shorthands are possible for providing predicates.
+     * Pass an `Object` and it will be used as an parameter for `_.matches` to create the predicate.
+     * Pass an `Array` of parameters for `_.matchesProperty` and the predicate will be created using them.
+     *
      * @static
      * @memberOf _
      * @since 4.0.0
@@ -16057,6 +16258,10 @@ var Common;
      * Creates a function that checks if **any** of the `predicates` return
      * truthy when invoked with the arguments it receives.
      *
+     * Following shorthands are possible for providing predicates.
+     * Pass an `Object` and it will be used as an parameter for `_.matches` to create the predicate.
+     * Pass an `Array` of parameters for `_.matchesProperty` and the predicate will be created using them.
+     *
      * @static
      * @memberOf _
      * @since 4.0.0
@@ -16076,6 +16281,9 @@ var Common;
      *
      * func(NaN);
      * // => false
+     *
+     * var matchesFunc = _.overSome([{ 'a': 1 }, { 'a': 2 }])
+     * var matchesPropertyFunc = _.overSome([['a', 1], ['a', 2]])
      */
     var overSome = createOver(arraySome);
 
@@ -17262,10 +17470,11 @@ var Common;
     baseForOwn(LazyWrapper.prototype, function(func, methodName) {
       var lodashFunc = lodash[methodName];
       if (lodashFunc) {
-        var key = (lodashFunc.name + ''),
-            names = realNames[key] || (realNames[key] = []);
-
-        names.push({ 'name': methodName, 'func': lodashFunc });
+        var key = lodashFunc.name + '';
+        if (!hasOwnProperty.call(realNames, key)) {
+          realNames[key] = [];
+        }
+        realNames[key].push({ 'name': methodName, 'func': lodashFunc });
       }
     });
 
@@ -17330,7 +17539,7 @@ var Common;
   }
 }.call(this));
 
-/* WEBPACK VAR INJECTION */}.call(exports, __webpack_require__(8), __webpack_require__(9)(module)))
+/* WEBPACK VAR INJECTION */}.call(exports, __webpack_require__(9), __webpack_require__(10)(module)))
 
 /***/ }),
 /* 3 */
@@ -17338,7 +17547,7 @@ var Common;
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return Controller; });
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__scope_scope__ = __webpack_require__(5);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__scope_scope__ = __webpack_require__(6);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__constants__ = __webpack_require__(0);
 
 
@@ -17360,10 +17569,272 @@ var Controller = /** @class */ (function () {
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
+/* harmony export (immutable) */ __webpack_exports__["a"] = createReactive;
+/* harmony export (immutable) */ __webpack_exports__["d"] = makeReactiveAccessors;
+/* harmony export (immutable) */ __webpack_exports__["c"] = isReactive;
+/* unused harmony export toRaw */
+/* harmony export (immutable) */ __webpack_exports__["f"] = subscribeReactive;
+/* harmony export (immutable) */ __webpack_exports__["b"] = disposeReactive;
+/* harmony export (immutable) */ __webpack_exports__["e"] = reactivateReactive;
+var proxyToState = new WeakMap();
+var targetToState = new WeakMap();
+var ARRAY_MUTATORS = ['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin'];
+function isPlainObjectOrArray(value) {
+    if (value === null || typeof value !== 'object')
+        return false;
+    if (Array.isArray(value))
+        return true;
+    var proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+}
+function isWrapable(value) {
+    if (value === null || typeof value !== 'object')
+        return false;
+    if (value instanceof Date || value instanceof RegExp || value instanceof Error)
+        return false;
+    if (value.nodeType)
+        return false;
+    return true;
+}
+function getState(value) {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function'))
+        return null;
+    return proxyToState.get(value) || targetToState.get(value) || null;
+}
+function sameValue(a, b) {
+    if (a === b)
+        return true;
+    if (a !== a && b !== b)
+        return true;
+    var aState = getState(a);
+    var bState = getState(b);
+    var aRaw = aState ? aState.target : a;
+    var bRaw = bState ? bState.target : b;
+    return aRaw === bRaw;
+}
+function notify(state) {
+    if (!state.active || state.suppress > 0)
+        return;
+    if (state.onChange)
+        state.onChange();
+    var listeners = state.listeners.slice();
+    listeners.forEach(function (listener) {
+        try {
+            listener();
+        }
+        catch (e) {
+            if (typeof console !== 'undefined' && console.error)
+                console.error(e);
+        }
+    });
+}
+function wrapNested(value, state) {
+    if (!isPlainObjectOrArray(value))
+        return value;
+    if (getState(value))
+        return value;
+    var cached = state.cache.get(value);
+    if (cached)
+        return cached;
+    var proxy = createProxy(value, state);
+    state.cache.set(value, proxy);
+    return proxy;
+}
+function createProxy(target, rootState) {
+    var state = rootState;
+    if (!state) {
+        state = {
+            target: target,
+            proxy: null,
+            active: true,
+            listeners: [],
+            onChange: null,
+            cache: new WeakMap(),
+            suppress: 0
+        };
+    }
+    var handler = {
+        get: function (t, prop) {
+            var value = t[prop];
+            if (Array.isArray(t) && ARRAY_MUTATORS.indexOf(prop) !== -1 && typeof value === 'function') {
+                return function () {
+                    var args = [];
+                    for (var _i = 0; _i < arguments.length; _i++) {
+                        args[_i] = arguments[_i];
+                    }
+                    if (!state.active)
+                        return value.apply(t, args);
+                    state.suppress++;
+                    var result;
+                    try {
+                        result = value.apply(t, args);
+                    }
+                    finally {
+                        state.suppress--;
+                    }
+                    notify(state);
+                    return result;
+                };
+            }
+            return wrapNested(value, state);
+        },
+        set: function (t, prop, value) {
+            var oldValue = t[prop];
+            if (sameValue(oldValue, value)) {
+                try {
+                    t[prop] = value;
+                }
+                catch (e) { }
+                return true;
+            }
+            try {
+                t[prop] = value;
+            }
+            catch (e) {
+                return false;
+            }
+            notify(state);
+            return true;
+        },
+        deleteProperty: function (t, prop) {
+            var had = prop in t;
+            var deleted = true;
+            try {
+                deleted = delete t[prop];
+            }
+            catch (e) {
+                deleted = false;
+            }
+            if (had && deleted)
+                notify(state);
+            return deleted;
+        },
+        defineProperty: function (t, prop, descriptor) {
+            var defined = true;
+            try {
+                Object.defineProperty(t, prop, descriptor);
+            }
+            catch (e) {
+                defined = false;
+            }
+            if (defined)
+                notify(state);
+            return defined;
+        }
+    };
+    var proxy = new Proxy(target, handler);
+    if (!rootState) {
+        state.proxy = proxy;
+        proxyToState.set(proxy, state);
+        targetToState.set(target, state);
+    }
+    else {
+        proxyToState.set(proxy, rootState);
+    }
+    return proxy;
+}
+function createReactive(target, onChange) {
+    if (!isWrapable(target))
+        return target;
+    var existing = getState(target);
+    if (existing) {
+        if (onChange && !existing.onChange)
+            existing.onChange = onChange;
+        return existing.proxy;
+    }
+    var proxy = createProxy(target);
+    proxyToState.get(proxy).onChange = onChange || null;
+    return proxy;
+}
+function makeReactiveAccessors(instance, onChange) {
+    if (!instance || (typeof instance !== 'object' && typeof instance !== 'function'))
+        return instance;
+    var state = getState(instance);
+    if (state) {
+        if (onChange && !state.onChange)
+            state.onChange = onChange;
+        return instance;
+    }
+    state = {
+        target: instance,
+        proxy: instance,
+        active: true,
+        listeners: [],
+        onChange: onChange || null,
+        cache: new WeakMap(),
+        suppress: 0
+    };
+    proxyToState.set(instance, state);
+    targetToState.set(instance, state);
+    Object.keys(instance).forEach(function (key) {
+        var descriptor;
+        try {
+            descriptor = Object.getOwnPropertyDescriptor(instance, key);
+        }
+        catch (e) {
+            return;
+        }
+        if (!descriptor || !('value' in descriptor) || !descriptor.configurable)
+            return;
+        var stored = descriptor.value;
+        try {
+            Object.defineProperty(instance, key, {
+                configurable: true,
+                enumerable: descriptor.enumerable,
+                get: function () { return wrapNested(stored, state); },
+                set: function (newValue) {
+                    if (sameValue(stored, newValue))
+                        return;
+                    stored = newValue;
+                    notify(state);
+                }
+            });
+        }
+        catch (e) { }
+    });
+    return instance;
+}
+function isReactive(value) {
+    return !!getState(value);
+}
+function toRaw(value) {
+    var state = getState(value);
+    return state ? state.target : value;
+}
+function subscribeReactive(value, listener) {
+    var state = getState(value);
+    if (!state || !state.active)
+        return function () { };
+    state.listeners.push(listener);
+    return function () {
+        var index = state.listeners.indexOf(listener);
+        if (index !== -1)
+            state.listeners.splice(index, 1);
+    };
+}
+function disposeReactive(value) {
+    var state = getState(value);
+    if (!state)
+        return;
+    state.active = false;
+    state.listeners.length = 0;
+}
+function reactivateReactive(value) {
+    var state = getState(value);
+    if (state)
+        state.active = true;
+}
+
+
+/***/ }),
+/* 5 */
+/***/ (function(module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
 Object.defineProperty(__webpack_exports__, "__esModule", { value: true });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__controller__ = __webpack_require__(3);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__constants__ = __webpack_require__(0);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__component__ = __webpack_require__(19);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__component__ = __webpack_require__(21);
 
 
 
@@ -17479,8 +17950,8 @@ var packageJson = __webpack_require__(23);
                 for (var _i = 0; _i < arguments.length; _i++) {
                     args[_i] = arguments[_i];
                 }
-                return (_a = Object.assign).apply.apply(_a, args);
                 var _a;
+                return (_a = Object.assign).apply.apply(_a, args);
             },
             /**
              * @name capivara,copy
@@ -17509,6 +17980,11 @@ var packageJson = __webpack_require__(23);
             $on: function (evtName, callback) {
                 window['capivara'].$watchers.push({ evtName: evtName, callback: callback });
             },
+            $off: function (evtName, callback) {
+                window['capivara'].$watchers = window['capivara'].$watchers.filter(function (watcher) {
+                    return !(watcher.evtName == evtName && (!callback || watcher.callback === callback));
+                });
+            },
             $emit: function (evtName) {
                 var args = [];
                 for (var _i = 1; _i < arguments.length; _i++) {
@@ -17533,18 +18009,22 @@ var packageJson = __webpack_require__(23);
 
 
 /***/ }),
-/* 5 */
+/* 6 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return Scope; });
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__map_map_dom__ = __webpack_require__(6);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__map_map_dom__ = __webpack_require__(7);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__constants__ = __webpack_require__(0);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__reactive__ = __webpack_require__(4);
+
 
 
 var Scope = /** @class */ (function () {
     function Scope(_element) {
         var _this = this;
+        this.reloadScheduled = false;
+        this.scopeDestroyed = false;
         this.$on = function (evtName, callback) {
             _this.watchers.push({ evtName: evtName, callback: callback });
         };
@@ -17556,8 +18036,8 @@ var Scope = /** @class */ (function () {
             _this.watchers
                 .filter(function (watcher) { return watcher.evtName == evtName; })
                 .forEach(function (watcher) {
-                (_a = watcher.callback).call.apply(_a, args);
                 var _a;
+                (_a = watcher.callback).call.apply(_a, args);
             });
         };
         if (!_element || !_element.nodeName) {
@@ -17574,7 +18054,33 @@ var Scope = /** @class */ (function () {
     };
     Scope.prototype.createWatcherScope = function () {
         var _this = this;
-        Object['observe'](this.scope, function (changes) { return _this.mapDom.reload(); });
+        this.scope = Object(__WEBPACK_IMPORTED_MODULE_2__reactive__["a" /* createReactive */])(this.scope, function () { return _this.scheduleReload(); });
+    };
+    Scope.prototype.scheduleReload = function () {
+        var _this = this;
+        if (this.scopeDestroyed || this.reloadScheduled)
+            return;
+        this.reloadScheduled = true;
+        Promise.resolve().then(function () {
+            _this.reloadScheduled = false;
+            if (!_this.scopeDestroyed && _this.mapDom) {
+                _this.mapDom.reload();
+            }
+        });
+    };
+    Scope.prototype.activate = function () {
+        this.scopeDestroyed = false;
+        Object(__WEBPACK_IMPORTED_MODULE_2__reactive__["e" /* reactivateReactive */])(this.scope);
+    };
+    Scope.prototype.destroy = function () {
+        if (this.scopeDestroyed)
+            return;
+        this.scopeDestroyed = true;
+        this.reloadScheduled = false;
+        Object(__WEBPACK_IMPORTED_MODULE_2__reactive__["b" /* disposeReactive */])(this.scope);
+    };
+    Scope.prototype.$destroy = function () {
+        this.destroy();
     };
     /** #Mudar não poderia ser adicionar a referencia do scope do componente no elemento do componente
      * @method void Aplicado um escopo em um elemento HTML.
@@ -17591,23 +18097,23 @@ var Scope = /** @class */ (function () {
 
 
 /***/ }),
-/* 6 */
+/* 7 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return MapDom; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__constants__ = __webpack_require__(0);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__directive_cp_model__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__directive_cp_click__ = __webpack_require__(10);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__directive_cp_repeat__ = __webpack_require__(11);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__directive_cp_show__ = __webpack_require__(12);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__directive_cp_if__ = __webpack_require__(13);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__directive_cp_init__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__directive_cp_style__ = __webpack_require__(15);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__directive_cp_class__ = __webpack_require__(16);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__directive_cp_model__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__directive_cp_click__ = __webpack_require__(12);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__directive_cp_repeat__ = __webpack_require__(13);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__directive_cp_show__ = __webpack_require__(14);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__directive_cp_if__ = __webpack_require__(15);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__directive_cp_init__ = __webpack_require__(16);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__directive_cp_style__ = __webpack_require__(17);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__directive_cp_class__ = __webpack_require__(18);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__common__ = __webpack_require__(1);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__directive_cp_else__ = __webpack_require__(17);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__directive_cp_else_if__ = __webpack_require__(18);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__directive_cp_else__ = __webpack_require__(19);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__directive_cp_else_if__ = __webpack_require__(20);
 
 
 
@@ -17854,7 +18360,7 @@ var MapDom = /** @class */ (function () {
 
 
 /***/ }),
-/* 7 */
+/* 8 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -17916,7 +18422,7 @@ var CPModel = /** @class */ (function () {
 
 
 /***/ }),
-/* 8 */
+/* 9 */
 /***/ (function(module, exports) {
 
 var g;
@@ -17943,7 +18449,7 @@ module.exports = g;
 
 
 /***/ }),
-/* 9 */
+/* 10 */
 /***/ (function(module, exports) {
 
 module.exports = function(module) {
@@ -17971,7 +18477,367 @@ module.exports = function(module) {
 
 
 /***/ }),
-/* 10 */
+/* 11 */
+/***/ (function(module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+/* harmony export (immutable) */ __webpack_exports__["a"] = evaluateExpression;
+var OPERATORS = [
+    '===', '!==',
+    '==', '!=', '<=', '>=', '&&', '||', '**',
+    '+', '-', '*', '/', '%', '<', '>', '!', '~', '?', ':', '.', ',', '(', ')', '[', ']', '{', '}'
+];
+function tokenize(input) {
+    var tokens = [];
+    var i = 0;
+    while (i < input.length) {
+        var ch = input.charAt(i);
+        if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+            i++;
+            continue;
+        }
+        if (ch === '\'' || ch === '"') {
+            var quote = ch;
+            var value = '';
+            i++;
+            var closed_1 = false;
+            while (i < input.length) {
+                var c = input.charAt(i);
+                if (c === '\\') {
+                    var next = input.charAt(i + 1);
+                    if (next === 'n')
+                        value += '\n';
+                    else if (next === 't')
+                        value += '\t';
+                    else if (next === 'r')
+                        value += '\r';
+                    else if (next === '0')
+                        value += '\0';
+                    else
+                        value += next;
+                    i += 2;
+                    continue;
+                }
+                if (c === quote) {
+                    closed_1 = true;
+                    i++;
+                    break;
+                }
+                value += c;
+                i++;
+            }
+            if (!closed_1)
+                throw new SyntaxError('Unterminated string in expression: ' + input);
+            tokens.push({ type: 'string', value: value, text: value });
+            continue;
+        }
+        if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(input.charAt(i + 1)))) {
+            var match = input.substring(i).match(/^(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/);
+            tokens.push({ type: 'number', value: parseFloat(match[0]), text: match[0] });
+            i += match[0].length;
+            continue;
+        }
+        if (/[A-Za-z_$]/.test(ch)) {
+            var match = input.substring(i).match(/^[A-Za-z_$][A-Za-z0-9_$]*/);
+            tokens.push({ type: 'identifier', value: match[0], text: match[0] });
+            i += match[0].length;
+            continue;
+        }
+        var matched = null;
+        for (var o = 0; o < OPERATORS.length; o++) {
+            var op = OPERATORS[o];
+            if (input.substring(i, i + op.length) === op) {
+                matched = op;
+                break;
+            }
+        }
+        if (!matched)
+            throw new SyntaxError('Unexpected character "' + ch + '" in expression: ' + input);
+        tokens.push({ type: 'punct', value: matched, text: matched });
+        i += matched.length;
+    }
+    tokens.push({ type: 'eof', value: null, text: '' });
+    return tokens;
+}
+var Parser = /** @class */ (function () {
+    function Parser(source) {
+        this.pos = 0;
+        this.source = source;
+        this.tokens = tokenize(source);
+    }
+    Parser.prototype.parse = function () {
+        var node = this.parseConditional();
+        if (this.peek().type !== 'eof') {
+            throw new SyntaxError('Unexpected token "' + this.peek().text + '" in expression: ' + this.source);
+        }
+        return node;
+    };
+    Parser.prototype.peek = function () {
+        return this.tokens[this.pos];
+    };
+    Parser.prototype.next = function () {
+        return this.tokens[this.pos++];
+    };
+    Parser.prototype.expect = function (value) {
+        var token = this.next();
+        if (token.type !== 'punct' || token.value !== value) {
+            throw new SyntaxError('Expected "' + value + '" but found "' + token.text + '" in expression: ' + this.source);
+        }
+        return token;
+    };
+    Parser.prototype.is = function (value) {
+        var token = this.peek();
+        return token.type === 'punct' && token.value === value;
+    };
+    Parser.prototype.parseConditional = function () {
+        var test = this.parseOr();
+        if (this.is('?')) {
+            this.next();
+            var consequent = this.parseConditional();
+            this.expect(':');
+            var alternate = this.parseConditional();
+            return { type: 'conditional', test: test, consequent: consequent, alternate: alternate };
+        }
+        return test;
+    };
+    Parser.prototype.parseBinaryLevel = function (parseNext, operators) {
+        var left = parseNext.call(this);
+        while (this.peek().type === 'punct' && operators.indexOf(this.peek().value) !== -1) {
+            var operator = this.next().value;
+            var right = parseNext.call(this);
+            left = { type: (operator === '&&' || operator === '||') ? 'logical' : 'binary', operator: operator, left: left, right: right };
+        }
+        return left;
+    };
+    Parser.prototype.parseOr = function () {
+        return this.parseBinaryLevel(this.parseAnd, ['||']);
+    };
+    Parser.prototype.parseAnd = function () {
+        return this.parseBinaryLevel(this.parseEquality, ['&&']);
+    };
+    Parser.prototype.parseEquality = function () {
+        return this.parseBinaryLevel(this.parseRelational, ['==', '!=', '===', '!==']);
+    };
+    Parser.prototype.parseRelational = function () {
+        return this.parseBinaryLevel(this.parseAdditive, ['<', '<=', '>', '>=']);
+    };
+    Parser.prototype.parseAdditive = function () {
+        return this.parseBinaryLevel(this.parseMultiplicative, ['+', '-']);
+    };
+    Parser.prototype.parseMultiplicative = function () {
+        return this.parseBinaryLevel(this.parseExponential, ['*', '/', '%']);
+    };
+    Parser.prototype.parseExponential = function () {
+        var left = this.parseUnary();
+        if (this.is('**')) {
+            this.next();
+            var right = this.parseExponential();
+            return { type: 'binary', operator: '**', left: left, right: right };
+        }
+        return left;
+    };
+    Parser.prototype.parseUnary = function () {
+        var token = this.peek();
+        if (token.type === 'punct' && (token.value === '!' || token.value === '-' || token.value === '+' || token.value === '~')) {
+            this.next();
+            return { type: 'unary', operator: token.value, argument: this.parseUnary() };
+        }
+        return this.parsePostfix();
+    };
+    Parser.prototype.parsePostfix = function () {
+        var node = this.parsePrimary();
+        while (true) {
+            if (this.is('.')) {
+                this.next();
+                var prop = this.next();
+                if (prop.type !== 'identifier' && prop.type !== 'number') {
+                    throw new SyntaxError('Expected property name after "." in expression: ' + this.source);
+                }
+                node = { type: 'member', object: node, property: prop.value, computed: false };
+            }
+            else if (this.is('[')) {
+                this.next();
+                var index = this.parseConditional();
+                this.expect(']');
+                node = { type: 'member', object: node, property: index, computed: true };
+            }
+            else if (this.is('(')) {
+                this.next();
+                var args = [];
+                if (!this.is(')')) {
+                    args.push(this.parseConditional());
+                    while (this.is(',')) {
+                        this.next();
+                        args.push(this.parseConditional());
+                    }
+                }
+                this.expect(')');
+                node = { type: 'call', callee: node, args: args };
+            }
+            else {
+                break;
+            }
+        }
+        return node;
+    };
+    Parser.prototype.parsePrimary = function () {
+        var token = this.next();
+        if (token.type === 'number' || token.type === 'string') {
+            return { type: 'literal', value: token.value };
+        }
+        if (token.type === 'identifier') {
+            if (token.value === 'true')
+                return { type: 'literal', value: true };
+            if (token.value === 'false')
+                return { type: 'literal', value: false };
+            if (token.value === 'null')
+                return { type: 'literal', value: null };
+            if (token.value === 'undefined')
+                return { type: 'literal', value: undefined };
+            if (token.value === 'NaN')
+                return { type: 'literal', value: NaN };
+            if (token.value === 'Infinity')
+                return { type: 'literal', value: Infinity };
+            return { type: 'identifier', name: token.value };
+        }
+        if (token.value === '(') {
+            var node = this.parseConditional();
+            this.expect(')');
+            return node;
+        }
+        if (token.value === '[') {
+            var elements = [];
+            if (!this.is(']')) {
+                elements.push(this.parseConditional());
+                while (this.is(',')) {
+                    this.next();
+                    elements.push(this.parseConditional());
+                }
+            }
+            this.expect(']');
+            return { type: 'array', elements: elements };
+        }
+        if (token.value === '{') {
+            var properties = [];
+            if (!this.is('}')) {
+                while (true) {
+                    var keyToken = this.next();
+                    if (keyToken.type !== 'identifier' && keyToken.type !== 'string' && keyToken.type !== 'number') {
+                        throw new SyntaxError('Invalid object key in expression: ' + this.source);
+                    }
+                    this.expect(':');
+                    properties.push({ key: keyToken.value, value: this.parseConditional() });
+                    if (!this.is(','))
+                        break;
+                    this.next();
+                }
+            }
+            this.expect('}');
+            return { type: 'object', properties: properties };
+        }
+        throw new SyntaxError('Unexpected token "' + token.text + '" in expression: ' + this.source);
+    };
+    return Parser;
+}());
+function evaluateNode(node, context) {
+    switch (node.type) {
+        case 'literal':
+            return node.value;
+        case 'array':
+            return node.elements.map(function (element) { return evaluateNode(element, context); });
+        case 'object': {
+            var result_1 = {};
+            node.properties.forEach(function (prop) { result_1[prop.key] = evaluateNode(prop.value, context); });
+            return result_1;
+        }
+        case 'identifier':
+            if (node.name === 'this')
+                return context;
+            return context != null ? context[node.name] : undefined;
+        case 'member': {
+            var object = evaluateNode(node.object, context);
+            if (object == null)
+                return undefined;
+            var key = node.computed ? evaluateNode(node.property, context) : node.property;
+            return object[key];
+        }
+        case 'call': {
+            var args = node.args.map(function (arg) { return evaluateNode(arg, context); });
+            var fn = void 0;
+            var receiver = void 0;
+            if (node.callee.type === 'member') {
+                receiver = evaluateNode(node.callee.object, context);
+                if (receiver == null)
+                    return undefined;
+                var key = node.callee.computed ? evaluateNode(node.callee.property, context) : node.callee.property;
+                fn = receiver[key];
+            }
+            else {
+                receiver = context;
+                fn = evaluateNode(node.callee, context);
+            }
+            if (typeof fn !== 'function') {
+                throw new TypeError('Expression attempted to call a non-function value');
+            }
+            return fn.apply(receiver, args);
+        }
+        case 'unary': {
+            var value = evaluateNode(node.argument, context);
+            switch (node.operator) {
+                case '!': return !value;
+                case '-': return -value;
+                case '+': return +value;
+                case '~': return ~value;
+            }
+            return undefined;
+        }
+        case 'logical': {
+            var left = evaluateNode(node.left, context);
+            if (node.operator === '&&')
+                return left ? evaluateNode(node.right, context) : left;
+            return left ? left : evaluateNode(node.right, context);
+        }
+        case 'conditional':
+            return evaluateNode(node.test, context) ? evaluateNode(node.consequent, context) : evaluateNode(node.alternate, context);
+        case 'binary': {
+            var left = evaluateNode(node.left, context);
+            var right = evaluateNode(node.right, context);
+            switch (node.operator) {
+                case '+': return left + right;
+                case '-': return left - right;
+                case '*': return left * right;
+                case '/': return left / right;
+                case '%': return left % right;
+                case '**': return Math.pow(left, right);
+                case '==': return left == right;
+                case '!=': return left != right;
+                case '===': return left === right;
+                case '!==': return left !== right;
+                case '<': return left < right;
+                case '<=': return left <= right;
+                case '>': return left > right;
+                case '>=': return left >= right;
+            }
+            return undefined;
+        }
+    }
+    return undefined;
+}
+function evaluateExpression(source, context) {
+    if (source === null || source === undefined)
+        return undefined;
+    var text = String(source).trim();
+    if (text.charAt(text.length - 1) === ';')
+        text = text.substring(0, text.length - 1).trim();
+    if (!text)
+        return undefined;
+    var ast = new Parser(text).parse();
+    return evaluateNode(ast, context);
+}
+
+
+/***/ }),
+/* 12 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18017,7 +18883,7 @@ var CPClick = /** @class */ (function () {
 
 
 /***/ }),
-/* 11 */
+/* 13 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18063,6 +18929,9 @@ var CPRepeat = /** @class */ (function () {
         Array.from(this.referenceNode.parentNode.childNodes)
             .forEach(function (elm) {
             if (elm.nodeName == _this.originalElement.nodeName || elm.nodeName == '#comment' && elm.data == 'end repeat ' + _this.attribute) {
+                var elmScope = elm.nodeName != '#comment' ? __WEBPACK_IMPORTED_MODULE_3__common__["a" /* Common */].getScope(elm) : null;
+                if (elmScope && elm.classList && elm.classList.contains('binding-repeat') && elmScope.destroy)
+                    elmScope.destroy();
                 _this.referenceNode.parentNode.removeChild(elm);
             }
         });
@@ -18087,7 +18956,7 @@ var CPRepeat = /** @class */ (function () {
 
 
 /***/ }),
-/* 12 */
+/* 14 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18128,7 +18997,7 @@ var CPShow = /** @class */ (function () {
 
 
 /***/ }),
-/* 13 */
+/* 15 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18178,7 +19047,7 @@ var CPIf = /** @class */ (function () {
 
 
 /***/ }),
-/* 14 */
+/* 16 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18210,7 +19079,7 @@ var CPInit = /** @class */ (function () {
 
 
 /***/ }),
-/* 15 */
+/* 17 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18233,7 +19102,7 @@ var CPStyle = /** @class */ (function () {
     CPStyle.prototype.init = function () {
         var _this = this;
         try {
-            this.attribute.split(',')
+            __WEBPACK_IMPORTED_MODULE_0__common__["a" /* Common */].splitTopLevel(this.attribute, ',')
                 .map(function (attr) {
                 return {
                     key: attr.substring(0, attr.indexOf(':')).replace(/'/g, "").replace(/"/, '').replace(/{/g, '').replace(/}/, ''),
@@ -18259,7 +19128,7 @@ var CPStyle = /** @class */ (function () {
 
 
 /***/ }),
-/* 16 */
+/* 18 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18282,7 +19151,7 @@ var CPClass = /** @class */ (function () {
     CPClass.prototype.init = function () {
         var _this = this;
         try {
-            this.attribute.split(',')
+            __WEBPACK_IMPORTED_MODULE_0__common__["a" /* Common */].splitTopLevel(this.attribute, ',')
                 .map(function (attr) {
                 return {
                     key: attr.substring(0, attr.indexOf(':')).replace(/'/g, "").replace(/"/, '').replace(/{/g, '').replace(/}/, ''),
@@ -18326,7 +19195,7 @@ var CPClass = /** @class */ (function () {
 
 
 /***/ }),
-/* 17 */
+/* 19 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18385,7 +19254,7 @@ var CPElse = /** @class */ (function () {
 
 
 /***/ }),
-/* 18 */
+/* 20 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -18446,12 +19315,12 @@ var CPElseIf = /** @class */ (function () {
 
 
 /***/ }),
-/* 19 */
+/* 21 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return Component; });
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__component_instance__ = __webpack_require__(20);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__component_instance__ = __webpack_require__(22);
 
 var Component = /** @class */ (function () {
     function Component(_componentName, config) {
@@ -18467,29 +19336,33 @@ var Component = /** @class */ (function () {
 
 
 /***/ }),
-/* 20 */
+/* 22 */
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return ComponentInstance; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_lodash__ = __webpack_require__(2);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_lodash___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_0_lodash__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_object_observe__ = __webpack_require__(21);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_object_observe___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_1_object_observe__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_melanke_watchjs__ = __webpack_require__(22);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_melanke_watchjs___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_2_melanke_watchjs__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__constants__ = __webpack_require__(0);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__common__ = __webpack_require__(1);
-
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__constants__ = __webpack_require__(0);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__common__ = __webpack_require__(1);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__reactive__ = __webpack_require__(4);
 
 
 
 
 var ComponentInstance = /** @class */ (function () {
     function ComponentInstance(_element, _config) {
+        var _this = this;
         this.constantsValue = {};
         this.functionsValue = {};
         this.bindingsValue = {};
+        this.bindingDisposers = [];
+        this.bindingValues = {};
+        this.contextFirstSegmentSyncs = {};
+        this.disposed = false;
+        this.domListenerRegistered = false;
+        this.domNodeRemovedHandler = function () { return setTimeout(function () { if (!document.body.contains(_this.element))
+            _this.destroy(); }, 0); };
         _config.controllerAs = _config.controllerAs || '$ctrl';
         this.element = _element;
         this.element.$instance = this;
@@ -18505,14 +19378,46 @@ var ComponentInstance = /** @class */ (function () {
             _this.componentScope = scope;
         });
     };
-    ComponentInstance.prototype.initController = function () {
+    ComponentInstance.prototype.scheduleScopeReload = function () {
+        var scope = __WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element);
+        if (scope && scope.scheduleReload)
+            scope.scheduleReload();
+    };
+    ComponentInstance.prototype.isClassController = function (controller) {
+        return /^class[\s{]/.test(Function.prototype.toString.call(controller).replace(/^\s+/, ''));
+    };
+    ComponentInstance.prototype.createControllerInstance = function () {
         var _this = this;
+        var controller = this.config.controller;
+        var notify = function () { return _this.scheduleScopeReload(); };
+        if (this.isClassController(controller)) {
+            var instance = new controller(this.componentScope);
+            return Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["d" /* makeReactiveAccessors */])(instance, notify);
+        }
+        var target = Object.create(controller.prototype || Object.prototype);
+        var reactiveInstance = Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["a" /* createReactive */])(target, notify);
+        var returned = controller.call(reactiveInstance, this.componentScope);
+        if (returned !== null && (typeof returned === 'object' || typeof returned === 'function') && returned !== reactiveInstance) {
+            if (returned && typeof returned === 'object' && !returned.nodeType && !(returned instanceof Date)) {
+                var proto = Object.getPrototypeOf(returned);
+                if (proto === Object.prototype || proto === null || Array.isArray(returned)) {
+                    return Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["a" /* createReactive */])(returned, notify);
+                }
+                return Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["d" /* makeReactiveAccessors */])(returned, notify);
+            }
+            return returned;
+        }
+        return reactiveInstance;
+    };
+    ComponentInstance.prototype.initController = function () {
         if (this.destroyed) {
+            this.disposed = false;
+            var existingScope = __WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element);
+            if (existingScope && existingScope.activate)
+                existingScope.activate();
+            this.registerDomRemovedListener();
             if (this.config.controller) {
-                this.componentScope[this.config.controllerAs] = new this.config.controller(this.componentScope);
-                Object['observe'](this.componentScope[this.config.controllerAs], function (changes) {
-                    __WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(_this.element).mapDom.reload();
-                });
+                this.componentScope[this.config.controllerAs] = this.createControllerInstance();
             }
             this.applyContains();
             this.applyFunctions();
@@ -18521,30 +19426,63 @@ var ComponentInstance = /** @class */ (function () {
                 this.componentScope[this.config.controllerAs].$onInit();
             }
             this.destroyed = false;
-            __WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(this.element).$emit('$onInit');
+            __WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element).$emit('$onInit');
         }
+    };
+    ComponentInstance.prototype.registerDomRemovedListener = function () {
+        if (this.domListenerRegistered)
+            return;
+        this.domListenerRegistered = true;
+        window['capivara'].$on('DOMNodeRemoved', this.domNodeRemovedHandler);
+    };
+    ComponentInstance.prototype.removeDomRemovedListener = function () {
+        if (!this.domListenerRegistered)
+            return;
+        this.domListenerRegistered = false;
+        if (window['capivara'].$off)
+            window['capivara'].$off('DOMNodeRemoved', this.domNodeRemovedHandler);
     };
     /**
      * @description Renderiza o template no elemento.
      */
     ComponentInstance.prototype.build = function () {
-        var _this = this;
-        if (!this.element.hasAttribute(__WEBPACK_IMPORTED_MODULE_3__constants__["a" /* Constants */].IF_ATTRIBUTE_NAME)) {
+        if (!this.element.hasAttribute(__WEBPACK_IMPORTED_MODULE_1__constants__["a" /* Constants */].IF_ATTRIBUTE_NAME)) {
             this.initController();
         }
-        /**
-         * @description Olhamos o evento global para ser possível desparar o evento destroy nos controllers.
-         */
-        window['capivara'].$on('DOMNodeRemoved', function () { return setTimeout(function () { if (!document.body.contains(_this.element))
-            _this.destroy(); }, 0); });
+        this.registerDomRemovedListener();
     };
     /**
      * @description Função executada quando o elemento é destruído do documento.
      */
     ComponentInstance.prototype.destroy = function () {
+        if (this.disposed) {
+            this.destroyed = true;
+            return;
+        }
+        this.disposed = true;
         this.destroyed = true;
-        if (this.componentScope[this.config.controllerAs] && this.componentScope[this.config.controllerAs].$destroy) {
-            this.componentScope[this.config.controllerAs].$destroy();
+        var controllerInstance = this.componentScope && this.config ? this.componentScope[this.config.controllerAs] : null;
+        try {
+            if (controllerInstance && controllerInstance.$destroy) {
+                controllerInstance.$destroy();
+            }
+        }
+        finally {
+            var disposers = this.bindingDisposers.slice().reverse();
+            this.bindingDisposers = [];
+            this.contextFirstSegmentSyncs = {};
+            disposers.forEach(function (dispose) {
+                try {
+                    dispose();
+                }
+                catch (e) { }
+            });
+            if (controllerInstance)
+                Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["b" /* disposeReactive */])(controllerInstance);
+            var scope = __WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element);
+            if (scope && scope.destroy)
+                scope.destroy();
+            this.removeDomRemovedListener();
         }
     };
     /**
@@ -18583,26 +19521,108 @@ var ComponentInstance = /** @class */ (function () {
     */
     ComponentInstance.prototype.createObserverScope = function (_bindings, key) {
         var _this = this;
-        __WEBPACK_IMPORTED_MODULE_2_melanke_watchjs___default.a.watch(__WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(this.element).scope[this.config.controllerAs]['$bindings'], key, function () {
-            __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](_this.contextObj, _bindings[key], __WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(_this.element).scope[_this.config.controllerAs]['$bindings'][key]);
-            __WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(_this.element).mapDom.reload();
-        });
+        var syncFromScope = function () {
+            if (_this.disposed)
+                return;
+            var scope = __WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(_this.element);
+            if (!scope || !scope.scope)
+                return;
+            var ctrlPath = _this.config.controllerAs + '.$bindings.' + key;
+            var compatPath = '$bindings.' + key;
+            var value;
+            if (__WEBPACK_IMPORTED_MODULE_0_lodash__["has"](scope.scope, ctrlPath)) {
+                value = __WEBPACK_IMPORTED_MODULE_0_lodash__["get"](scope.scope, ctrlPath);
+            }
+            else if (__WEBPACK_IMPORTED_MODULE_0_lodash__["has"](scope.scope, compatPath)) {
+                value = __WEBPACK_IMPORTED_MODULE_0_lodash__["get"](scope.scope, compatPath);
+            }
+            else {
+                return;
+            }
+            if (__WEBPACK_IMPORTED_MODULE_0_lodash__["isEqual"](value, _this.bindingValues[key])) {
+                // O valor pode ter vindo apenas pelo caminho de compatibilidade.
+                var compatValue = __WEBPACK_IMPORTED_MODULE_0_lodash__["get"](scope.scope, compatPath);
+                if (!__WEBPACK_IMPORTED_MODULE_0_lodash__["has"](scope.scope, ctrlPath) || __WEBPACK_IMPORTED_MODULE_0_lodash__["isEqual"](compatValue, value))
+                    return;
+                value = compatValue;
+                if (__WEBPACK_IMPORTED_MODULE_0_lodash__["isEqual"](value, _this.bindingValues[key]))
+                    return;
+            }
+            _this.bindingValues[key] = value;
+            __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](_this.contextObj, _bindings[key], value);
+        };
+        var scope = __WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element);
+        if (scope && scope.scope) {
+            this.bindingDisposers.push(Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["f" /* subscribeReactive */])(scope.scope, syncFromScope));
+            var controllerInstance = scope.scope[this.config.controllerAs];
+            if (controllerInstance && controllerInstance !== scope.scope) {
+                this.bindingDisposers.push(Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["f" /* subscribeReactive */])(controllerInstance, syncFromScope));
+            }
+        }
     };
     /**
      * @description Observa o contexto, quando houver alteração é modificado no escopo do componente
      */
     ComponentInstance.prototype.createObserverContext = function (_bindings, key) {
         var _this = this;
-        __WEBPACK_IMPORTED_MODULE_2_melanke_watchjs___default.a.watch(this.contextObj, this.getFirstAttribute(_bindings, key), function () {
+        var syncFromContext = function () {
+            if (_this.disposed)
+                return;
+            var value = __WEBPACK_IMPORTED_MODULE_0_lodash__["get"](_this.contextObj, _bindings[key]);
+            if (__WEBPACK_IMPORTED_MODULE_0_lodash__["isEqual"](value, _this.bindingValues[key]))
+                return;
             _this.setAttributeValue(_bindings, key);
-        });
+        };
+        if (!this.contextObj || typeof this.contextObj !== 'object')
+            return;
+        if (Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["c" /* isReactive */])(this.contextObj)) {
+            this.bindingDisposers.push(Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["f" /* subscribeReactive */])(this.contextObj, syncFromContext));
+            return;
+        }
+        var first = this.getFirstAttribute(_bindings, key);
+        var syncs = this.contextFirstSegmentSyncs[first] || (this.contextFirstSegmentSyncs[first] = []);
+        syncs.push(syncFromContext);
+        if (syncs.length > 1)
+            return;
+        var contextObject = this.contextObj;
+        var stored = contextObject[first];
+        try {
+            Object.defineProperty(contextObject, first, {
+                configurable: true,
+                enumerable: true,
+                get: function () { return stored; },
+                set: function (newValue) {
+                    if (newValue === stored)
+                        return;
+                    stored = newValue;
+                    var callbacks = (_this.contextFirstSegmentSyncs[first] || []).slice();
+                    callbacks.forEach(function (callback) { return callback(); });
+                }
+            });
+            this.bindingDisposers.push(function () {
+                Object.defineProperty(contextObject, first, {
+                    configurable: true,
+                    enumerable: true,
+                    writable: true,
+                    value: stored
+                });
+            });
+        }
+        catch (e) {
+            this.contextObj = Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["a" /* createReactive */])(contextObject, function () { return syncFromContext(); });
+            this.bindingDisposers.push(Object(__WEBPACK_IMPORTED_MODULE_3__reactive__["f" /* subscribeReactive */])(this.contextObj, syncFromContext));
+        }
     };
     ComponentInstance.prototype.getFirstAttribute = function (_bindings, key) {
         return _bindings[key].indexOf('.') != -1 ? _bindings[key].substring(0, _bindings[key].indexOf('.')) : _bindings[key];
     };
     ComponentInstance.prototype.setAttributeValue = function (_bindings, key) {
-        __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(this.element).scope, this.config.controllerAs + '.$bindings.' + key, __WEBPACK_IMPORTED_MODULE_0_lodash__["get"](this.contextObj, _bindings[key]));
-        __WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(this.element).mapDom.reload();
+        var value = __WEBPACK_IMPORTED_MODULE_0_lodash__["get"](this.contextObj, _bindings[key]);
+        this.bindingValues[key] = value;
+        __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element).scope, this.config.controllerAs + '.$bindings.' + key, value);
+        //Mantém compatibilidade
+        __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element).scope, '$bindings.' + key, value);
+        __WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(this.element).mapDom.reload();
     };
     /**
      * @description Crie valores sem referências
@@ -18616,7 +19636,9 @@ var ComponentInstance = /** @class */ (function () {
         var _this = this;
         (this.config.constants || []).forEach(function (key) {
             if (_this.constantsValue[key]) {
-                __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(_this.element).scope, _this.config.controllerAs + '.$constants.' + key, _this.constantsValue[key]);
+                __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(_this.element).scope, _this.config.controllerAs + '.$constants.' + key, _this.constantsValue[key]);
+                //Mantém compatibilidade
+                __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(_this.element).scope, '$constants.' + key, _this.constantsValue[key]);
             }
         });
     };
@@ -18628,7 +19650,9 @@ var ComponentInstance = /** @class */ (function () {
         var _this = this;
         (this.config.functions || []).forEach(function (key) {
             if (_this.functionsValue[key]) {
-                __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_4__common__["a" /* Common */].getScope(_this.element).scope, _this.config.controllerAs + '.$functions.' + key, _this.functionsValue[key]);
+                __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(_this.element).scope, _this.config.controllerAs + '.$functions.' + key, _this.functionsValue[key]);
+                //Mantém compatibilidade
+                __WEBPACK_IMPORTED_MODULE_0_lodash__["set"](__WEBPACK_IMPORTED_MODULE_2__common__["a" /* Common */].getScope(_this.element).scope, '$functions.' + key, _this.functionsValue[key]);
             }
         });
     };
@@ -18638,1560 +19662,10 @@ var ComponentInstance = /** @class */ (function () {
 
 
 /***/ }),
-/* 21 */
-/***/ (function(module, exports) {
-
-/*!
- * Object.observe polyfill - v0.2.4
- * by Massimo Artizzu (MaxArt2501)
- *
- * https://github.com/MaxArt2501/object-observe
- *
- * Licensed under the MIT License
- * See LICENSE for details
- */
-
-// Some type definitions
-/**
- * This represents the data relative to an observed object
- * @typedef  {Object}                     ObjectData
- * @property {Map<Handler, HandlerData>}  handlers
- * @property {String[]}                   properties
- * @property {*[]}                        values
- * @property {Descriptor[]}               descriptors
- * @property {Notifier}                   notifier
- * @property {Boolean}                    frozen
- * @property {Boolean}                    extensible
- * @property {Object}                     proto
- */
-/**
- * Function definition of a handler
- * @callback Handler
- * @param {ChangeRecord[]}                changes
-*/
-/**
- * This represents the data relative to an observed object and one of its
- * handlers
- * @typedef  {Object}                     HandlerData
- * @property {Map<Object, ObservedData>}  observed
- * @property {ChangeRecord[]}             changeRecords
- */
-/**
- * @typedef  {Object}                     ObservedData
- * @property {String[]}                   acceptList
- * @property {ObjectData}                 data
-*/
-/**
- * Type definition for a change. Any other property can be added using
- * the notify() or performChange() methods of the notifier.
- * @typedef  {Object}                     ChangeRecord
- * @property {String}                     type
- * @property {Object}                     object
- * @property {String}                     [name]
- * @property {*}                          [oldValue]
- * @property {Number}                     [index]
- */
-/**
- * Type definition for a notifier (what Object.getNotifier returns)
- * @typedef  {Object}                     Notifier
- * @property {Function}                   notify
- * @property {Function}                   performChange
- */
-/**
- * Function called with Notifier.performChange. It may optionally return a
- * ChangeRecord that gets automatically notified, but `type` and `object`
- * properties are overridden.
- * @callback Performer
- * @returns {ChangeRecord|undefined}
- */
-
-Object.observe || (function(O, A, root, _undefined) {
-    "use strict";
-
-        /**
-         * Relates observed objects and their data
-         * @type {Map<Object, ObjectData}
-         */
-    var observed,
-        /**
-         * List of handlers and their data
-         * @type {Map<Handler, Map<Object, HandlerData>>}
-         */
-        handlers,
-
-        defaultAcceptList = [ "add", "update", "delete", "reconfigure", "setPrototype", "preventExtensions" ];
-
-    // Functions for internal usage
-
-        /**
-         * Checks if the argument is an Array object. Polyfills Array.isArray.
-         * @function isArray
-         * @param {?*} object
-         * @returns {Boolean}
-         */
-    var isArray = A.isArray || (function(toString) {
-            return function (object) { return toString.call(object) === "[object Array]"; };
-        })(O.prototype.toString),
-
-        /**
-         * Returns the index of an item in a collection, or -1 if not found.
-         * Uses the generic Array.indexOf or Array.prototype.indexOf if available.
-         * @function inArray
-         * @param {Array} array
-         * @param {*} pivot           Item to look for
-         * @param {Number} [start=0]  Index to start from
-         * @returns {Number}
-         */
-        inArray = A.prototype.indexOf ? A.indexOf || function(array, pivot, start) {
-            return A.prototype.indexOf.call(array, pivot, start);
-        } : function(array, pivot, start) {
-            for (var i = start || 0; i < array.length; i++)
-                if (array[i] === pivot)
-                    return i;
-            return -1;
-        },
-
-        /**
-         * Returns an instance of Map, or a Map-like object is Map is not
-         * supported or doesn't support forEach()
-         * @function createMap
-         * @returns {Map}
-         */
-        createMap = root.Map === _undefined || !Map.prototype.forEach ? function() {
-            // Lightweight shim of Map. Lacks clear(), entries(), keys() and
-            // values() (the last 3 not supported by IE11, so can't use them),
-            // it doesn't handle the constructor's argument (like IE11) and of
-            // course it doesn't support for...of.
-            // Chrome 31-35 and Firefox 13-24 have a basic support of Map, but
-            // they lack forEach(), so their native implementation is bad for
-            // this polyfill. (Chrome 36+ supports Object.observe.)
-            var keys = [], values = [];
-
-            return {
-                size: 0,
-                has: function(key) { return inArray(keys, key) > -1; },
-                get: function(key) { return values[inArray(keys, key)]; },
-                set: function(key, value) {
-                    var i = inArray(keys, key);
-                    if (i === -1) {
-                        keys.push(key);
-                        values.push(value);
-                        this.size++;
-                    } else values[i] = value;
-                },
-                "delete": function(key) {
-                    var i = inArray(keys, key);
-                    if (i > -1) {
-                        keys.splice(i, 1);
-                        values.splice(i, 1);
-                        this.size--;
-                    }
-                },
-                forEach: function(callback/*, thisObj*/) {
-                    for (var i = 0; i < keys.length; i++)
-                        callback.call(arguments[1], values[i], keys[i], this);
-                }
-            };
-        } : function() { return new Map(); },
-
-        /**
-         * Simple shim for Object.getOwnPropertyNames when is not available
-         * Misses checks on object, don't use as a replacement of Object.keys/getOwnPropertyNames
-         * @function getProps
-         * @param {Object} object
-         * @returns {String[]}
-         */
-        getProps = O.getOwnPropertyNames ? (function() {
-            var func = O.getOwnPropertyNames;
-            try {
-                arguments.callee;
-            } catch (e) {
-                // Strict mode is supported
-
-                // In strict mode, we can't access to "arguments", "caller" and
-                // "callee" properties of functions. Object.getOwnPropertyNames
-                // returns [ "prototype", "length", "name" ] in Firefox; it returns
-                // "caller" and "arguments" too in Chrome and in Internet
-                // Explorer, so those values must be filtered.
-                var avoid = (func(inArray).join(" ") + " ").replace(/prototype |length |name /g, "").slice(0, -1).split(" ");
-                if (avoid.length) func = function(object) {
-                    var props = O.getOwnPropertyNames(object);
-                    if (typeof object === "function")
-                        for (var i = 0, j; i < avoid.length;)
-                            if ((j = inArray(props, avoid[i++])) > -1)
-                                props.splice(j, 1);
-
-                    return props;
-                };
-            }
-            return func;
-        })() : function(object) {
-            // Poor-mouth version with for...in (IE8-)
-            var props = [], prop, hop;
-            if ("hasOwnProperty" in object) {
-                for (prop in object)
-                    if (object.hasOwnProperty(prop))
-                        props.push(prop);
-            } else {
-                hop = O.hasOwnProperty;
-                for (prop in object)
-                    if (hop.call(object, prop))
-                        props.push(prop);
-            }
-
-            // Inserting a common non-enumerable property of arrays
-            if (isArray(object))
-                props.push("length");
-
-            return props;
-        },
-
-        /**
-         * Return the prototype of the object... if defined.
-         * @function getPrototype
-         * @param {Object} object
-         * @returns {Object}
-         */
-        getPrototype = O.getPrototypeOf,
-
-        /**
-         * Return the descriptor of the object... if defined.
-         * IE8 supports a (useless) Object.getOwnPropertyDescriptor for DOM
-         * nodes only, so defineProperties is checked instead.
-         * @function getDescriptor
-         * @param {Object} object
-         * @param {String} property
-         * @returns {Descriptor}
-         */
-        getDescriptor = O.defineProperties && O.getOwnPropertyDescriptor,
-
-        /**
-         * Sets up the next check and delivering iteration, using
-         * requestAnimationFrame or a (close) polyfill.
-         * @function nextFrame
-         * @param {function} func
-         * @returns {number}
-         */
-        nextFrame = root.requestAnimationFrame || root.webkitRequestAnimationFrame || (function() {
-            var initial = +new Date,
-                last = initial;
-            return function(func) {
-                return setTimeout(function() {
-                    func((last = +new Date) - initial);
-                }, 17);
-            };
-        })(),
-
-        /**
-         * Sets up the observation of an object
-         * @function doObserve
-         * @param {Object} object
-         * @param {Handler} handler
-         * @param {String[]} [acceptList]
-         */
-        doObserve = function(object, handler, acceptList) {
-            var data = observed.get(object);
-
-            if (data) {
-                performPropertyChecks(data, object);
-                setHandler(object, data, handler, acceptList);
-            } else {
-                data = createObjectData(object);
-                setHandler(object, data, handler, acceptList);
-
-                if (observed.size === 1)
-                    // Let the observation begin!
-                    nextFrame(runGlobalLoop);
-            }
-        },
-
-        /**
-         * Creates the initial data for an observed object
-         * @function createObjectData
-         * @param {Object} object
-         */
-        createObjectData = function(object, data) {
-            var props = getProps(object),
-                values = [], descs, i = 0,
-                data = {
-                    handlers: createMap(),
-                    frozen: O.isFrozen ? O.isFrozen(object) : false,
-                    extensible: O.isExtensible ? O.isExtensible(object) : true,
-                    proto: getPrototype && getPrototype(object),
-                    properties: props,
-                    values: values,
-                    notifier: retrieveNotifier(object, data)
-                };
-
-            if (getDescriptor) {
-                descs = data.descriptors = [];
-                while (i < props.length) {
-                    descs[i] = getDescriptor(object, props[i]);
-                    values[i] = object[props[i++]];
-                }
-            } else while (i < props.length)
-                values[i] = object[props[i++]];
-
-            observed.set(object, data);
-
-            return data;
-        },
-
-        /**
-         * Performs basic property value change checks on an observed object
-         * @function performPropertyChecks
-         * @param {ObjectData} data
-         * @param {Object} object
-         * @param {String} [except]  Doesn't deliver the changes to the
-         *                           handlers that accept this type
-         */
-        performPropertyChecks = (function() {
-            var updateCheck = getDescriptor ? function(object, data, idx, except, descr) {
-                var key = data.properties[idx],
-                    value = object[key],
-                    ovalue = data.values[idx],
-                    odesc = data.descriptors[idx];
-
-                if ("value" in descr && (ovalue === value
-                        ? ovalue === 0 && 1/ovalue !== 1/value
-                        : ovalue === ovalue || value === value)) {
-                    addChangeRecord(object, data, {
-                        name: key,
-                        type: "update",
-                        object: object,
-                        oldValue: ovalue
-                    }, except);
-                    data.values[idx] = value;
-                }
-                if (odesc.configurable && (!descr.configurable
-                        || descr.writable !== odesc.writable
-                        || descr.enumerable !== odesc.enumerable
-                        || descr.get !== odesc.get
-                        || descr.set !== odesc.set)) {
-                    addChangeRecord(object, data, {
-                        name: key,
-                        type: "reconfigure",
-                        object: object,
-                        oldValue: ovalue
-                    }, except);
-                    data.descriptors[idx] = descr;
-                }
-            } : function(object, data, idx, except) {
-                var key = data.properties[idx],
-                    value = object[key],
-                    ovalue = data.values[idx];
-
-                if (ovalue === value ? ovalue === 0 && 1/ovalue !== 1/value
-                        : ovalue === ovalue || value === value) {
-                    addChangeRecord(object, data, {
-                        name: key,
-                        type: "update",
-                        object: object,
-                        oldValue: ovalue
-                    }, except);
-                    data.values[idx] = value;
-                }
-            };
-
-            // Checks if some property has been deleted
-            var deletionCheck = getDescriptor ? function(object, props, proplen, data, except) {
-                var i = props.length, descr;
-                while (proplen && i--) {
-                    if (props[i] !== null) {
-                        descr = getDescriptor(object, props[i]);
-                        proplen--;
-
-                        // If there's no descriptor, the property has really
-                        // been deleted; otherwise, it's been reconfigured so
-                        // that's not enumerable anymore
-                        if (descr) updateCheck(object, data, i, except, descr);
-                        else {
-                            addChangeRecord(object, data, {
-                                name: props[i],
-                                type: "delete",
-                                object: object,
-                                oldValue: data.values[i]
-                            }, except);
-                            data.properties.splice(i, 1);
-                            data.values.splice(i, 1);
-                            data.descriptors.splice(i, 1);
-                        }
-                    }
-                }
-            } : function(object, props, proplen, data, except) {
-                var i = props.length;
-                while (proplen && i--)
-                    if (props[i] !== null) {
-                        addChangeRecord(object, data, {
-                            name: props[i],
-                            type: "delete",
-                            object: object,
-                            oldValue: data.values[i]
-                        }, except);
-                        data.properties.splice(i, 1);
-                        data.values.splice(i, 1);
-                        proplen--;
-                    }
-            };
-
-            return function(data, object, except) {
-                if (!data.handlers.size || data.frozen) return;
-
-                var props, proplen, keys,
-                    values = data.values,
-                    descs = data.descriptors,
-                    i = 0, idx,
-                    key, value,
-                    proto, descr;
-
-                // If the object isn't extensible, we don't need to check for new
-                // or deleted properties
-                if (data.extensible) {
-
-                    props = data.properties.slice();
-                    proplen = props.length;
-                    keys = getProps(object);
-
-                    if (descs) {
-                        while (i < keys.length) {
-                            key = keys[i++];
-                            idx = inArray(props, key);
-                            descr = getDescriptor(object, key);
-
-                            if (idx === -1) {
-                                addChangeRecord(object, data, {
-                                    name: key,
-                                    type: "add",
-                                    object: object
-                                }, except);
-                                data.properties.push(key);
-                                values.push(object[key]);
-                                descs.push(descr);
-                            } else {
-                                props[idx] = null;
-                                proplen--;
-                                updateCheck(object, data, idx, except, descr);
-                            }
-                        }
-                        deletionCheck(object, props, proplen, data, except);
-
-                        if (!O.isExtensible(object)) {
-                            data.extensible = false;
-                            addChangeRecord(object, data, {
-                                type: "preventExtensions",
-                                object: object
-                            }, except);
-
-                            data.frozen = O.isFrozen(object);
-                        }
-                    } else {
-                        while (i < keys.length) {
-                            key = keys[i++];
-                            idx = inArray(props, key);
-                            value = object[key];
-
-                            if (idx === -1) {
-                                addChangeRecord(object, data, {
-                                    name: key,
-                                    type: "add",
-                                    object: object
-                                }, except);
-                                data.properties.push(key);
-                                values.push(value);
-                            } else {
-                                props[idx] = null;
-                                proplen--;
-                                updateCheck(object, data, idx, except);
-                            }
-                        }
-                        deletionCheck(object, props, proplen, data, except);
-                    }
-
-                } else if (!data.frozen) {
-
-                    // If the object is not extensible, but not frozen, we just have
-                    // to check for value changes
-                    for (; i < props.length; i++) {
-                        key = props[i];
-                        updateCheck(object, data, i, except, getDescriptor(object, key));
-                    }
-
-                    if (O.isFrozen(object))
-                        data.frozen = true;
-                }
-
-                if (getPrototype) {
-                    proto = getPrototype(object);
-                    if (proto !== data.proto) {
-                        addChangeRecord(object, data, {
-                            type: "setPrototype",
-                            name: "__proto__",
-                            object: object,
-                            oldValue: data.proto
-                        });
-                        data.proto = proto;
-                    }
-                }
-            };
-        })(),
-
-        /**
-         * Sets up the main loop for object observation and change notification
-         * It stops if no object is observed.
-         * @function runGlobalLoop
-         */
-        runGlobalLoop = function() {
-            if (observed.size) {
-                observed.forEach(performPropertyChecks);
-                handlers.forEach(deliverHandlerRecords);
-                nextFrame(runGlobalLoop);
-            }
-        },
-
-        /**
-         * Deliver the change records relative to a certain handler, and resets
-         * the record list.
-         * @param {HandlerData} hdata
-         * @param {Handler} handler
-         */
-        deliverHandlerRecords = function(hdata, handler) {
-            var records = hdata.changeRecords;
-            if (records.length) {
-                hdata.changeRecords = [];
-                handler(records);
-            }
-        },
-
-        /**
-         * Returns the notifier for an object - whether it's observed or not
-         * @function retrieveNotifier
-         * @param {Object} object
-         * @param {ObjectData} [data]
-         * @returns {Notifier}
-         */
-        retrieveNotifier = function(object, data) {
-            if (arguments.length < 2)
-                data = observed.get(object);
-
-            /** @type {Notifier} */
-            return data && data.notifier || {
-                /**
-                 * @method notify
-                 * @see http://arv.github.io/ecmascript-object-observe/#notifierprototype._notify
-                 * @memberof Notifier
-                 * @param {ChangeRecord} changeRecord
-                 */
-                notify: function(changeRecord) {
-                    changeRecord.type; // Just to check the property is there...
-
-                    // If there's no data, the object has been unobserved
-                    var data = observed.get(object);
-                    if (data) {
-                        var recordCopy = { object: object }, prop;
-                        for (prop in changeRecord)
-                            if (prop !== "object")
-                                recordCopy[prop] = changeRecord[prop];
-                        addChangeRecord(object, data, recordCopy);
-                    }
-                },
-
-                /**
-                 * @method performChange
-                 * @see http://arv.github.io/ecmascript-object-observe/#notifierprototype_.performchange
-                 * @memberof Notifier
-                 * @param {String} changeType
-                 * @param {Performer} func     The task performer
-                 * @param {*} [thisObj]        Used to set `this` when calling func
-                 */
-                performChange: function(changeType, func/*, thisObj*/) {
-                    if (typeof changeType !== "string")
-                        throw new TypeError("Invalid non-string changeType");
-
-                    if (typeof func !== "function")
-                        throw new TypeError("Cannot perform non-function");
-
-                    // If there's no data, the object has been unobserved
-                    var data = observed.get(object),
-                        prop, changeRecord,
-                        thisObj = arguments[2],
-                        result = thisObj === _undefined ? func() : func.call(thisObj);
-
-                    data && performPropertyChecks(data, object, changeType);
-
-                    // If there's no data, the object has been unobserved
-                    if (data && result && typeof result === "object") {
-                        changeRecord = { object: object, type: changeType };
-                        for (prop in result)
-                            if (prop !== "object" && prop !== "type")
-                                changeRecord[prop] = result[prop];
-                        addChangeRecord(object, data, changeRecord);
-                    }
-                }
-            };
-        },
-
-        /**
-         * Register (or redefines) an handler in the collection for a given
-         * object and a given type accept list.
-         * @function setHandler
-         * @param {Object} object
-         * @param {ObjectData} data
-         * @param {Handler} handler
-         * @param {String[]} acceptList
-         */
-        setHandler = function(object, data, handler, acceptList) {
-            var hdata = handlers.get(handler);
-            if (!hdata)
-                handlers.set(handler, hdata = {
-                    observed: createMap(),
-                    changeRecords: []
-                });
-            hdata.observed.set(object, {
-                acceptList: acceptList.slice(),
-                data: data
-            });
-            data.handlers.set(handler, hdata);
-        },
-
-        /**
-         * Adds a change record in a given ObjectData
-         * @function addChangeRecord
-         * @param {Object} object
-         * @param {ObjectData} data
-         * @param {ChangeRecord} changeRecord
-         * @param {String} [except]
-         */
-        addChangeRecord = function(object, data, changeRecord, except) {
-            data.handlers.forEach(function(hdata) {
-                var acceptList = hdata.observed.get(object).acceptList;
-                // If except is defined, Notifier.performChange has been
-                // called, with except as the type.
-                // All the handlers that accepts that type are skipped.
-                if ((typeof except !== "string"
-                        || inArray(acceptList, except) === -1)
-                        && inArray(acceptList, changeRecord.type) > -1)
-                    hdata.changeRecords.push(changeRecord);
-            });
-        };
-
-    observed = createMap();
-    handlers = createMap();
-
-    /**
-     * @function Object.observe
-     * @see http://arv.github.io/ecmascript-object-observe/#Object.observe
-     * @param {Object} object
-     * @param {Handler} handler
-     * @param {String[]} [acceptList]
-     * @throws {TypeError}
-     * @returns {Object}               The observed object
-     */
-    O.observe = function observe(object, handler, acceptList) {
-        if (!object || typeof object !== "object" && typeof object !== "function")
-            throw new TypeError("Object.observe cannot observe non-object");
-
-        if (typeof handler !== "function")
-            throw new TypeError("Object.observe cannot deliver to non-function");
-
-        if (O.isFrozen && O.isFrozen(handler))
-            throw new TypeError("Object.observe cannot deliver to a frozen function object");
-
-        if (acceptList === _undefined)
-            acceptList = defaultAcceptList;
-        else if (!acceptList || typeof acceptList !== "object")
-            throw new TypeError("Third argument to Object.observe must be an array of strings.");
-
-        doObserve(object, handler, acceptList);
-
-        return object;
-    };
-
-    /**
-     * @function Object.unobserve
-     * @see http://arv.github.io/ecmascript-object-observe/#Object.unobserve
-     * @param {Object} object
-     * @param {Handler} handler
-     * @throws {TypeError}
-     * @returns {Object}         The given object
-     */
-    O.unobserve = function unobserve(object, handler) {
-        if (object === null || typeof object !== "object" && typeof object !== "function")
-            throw new TypeError("Object.unobserve cannot unobserve non-object");
-
-        if (typeof handler !== "function")
-            throw new TypeError("Object.unobserve cannot deliver to non-function");
-
-        var hdata = handlers.get(handler), odata;
-
-        if (hdata && (odata = hdata.observed.get(object))) {
-            hdata.observed.forEach(function(odata, object) {
-                performPropertyChecks(odata.data, object);
-            });
-            nextFrame(function() {
-                deliverHandlerRecords(hdata, handler);
-            });
-
-            // In Firefox 13-18, size is a function, but createMap should fall
-            // back to the shim for those versions
-            if (hdata.observed.size === 1 && hdata.observed.has(object))
-                handlers["delete"](handler);
-            else hdata.observed["delete"](object);
-
-            if (odata.data.handlers.size === 1)
-                observed["delete"](object);
-            else odata.data.handlers["delete"](handler);
-        }
-
-        return object;
-    };
-
-    /**
-     * @function Object.getNotifier
-     * @see http://arv.github.io/ecmascript-object-observe/#GetNotifier
-     * @param {Object} object
-     * @throws {TypeError}
-     * @returns {Notifier}
-     */
-    O.getNotifier = function getNotifier(object) {
-        if (object === null || typeof object !== "object" && typeof object !== "function")
-            throw new TypeError("Object.getNotifier cannot getNotifier non-object");
-
-        if (O.isFrozen && O.isFrozen(object)) return null;
-
-        return retrieveNotifier(object);
-    };
-
-    /**
-     * @function Object.deliverChangeRecords
-     * @see http://arv.github.io/ecmascript-object-observe/#Object.deliverChangeRecords
-     * @see http://arv.github.io/ecmascript-object-observe/#DeliverChangeRecords
-     * @param {Handler} handler
-     * @throws {TypeError}
-     */
-    O.deliverChangeRecords = function deliverChangeRecords(handler) {
-        if (typeof handler !== "function")
-            throw new TypeError("Object.deliverChangeRecords cannot deliver to non-function");
-
-        var hdata = handlers.get(handler);
-        if (hdata) {
-            hdata.observed.forEach(function(odata, object) {
-                performPropertyChecks(odata.data, object);
-            });
-            deliverHandlerRecords(hdata, handler);
-        }
-    };
-
-})(Object, Array, this);
-
-
-/***/ }),
-/* 22 */
-/***/ (function(module, exports, __webpack_require__) {
-
-"use strict";
-/**
- * DEVELOPED BY
- * GIL LOPES BUENO
- * gilbueno.mail@gmail.com
- *
- * WORKS WITH:
- * IE8*, IE 9+, FF 4+, SF 5+, WebKit, CH 7+, OP 12+, BESEN, Rhino 1.7+
- * For IE8 (and other legacy browsers) WatchJS will use dirty checking  
- *
- * FORK:
- * https://github.com/melanke/Watch.JS
- */
-
-
-(function (factory) {
-    if (true) {
-        // Node. Does not work with strict CommonJS, but
-        // only CommonJS-like enviroments that support module.exports,
-        // like Node.
-        module.exports = factory();
-    } else if (typeof define === 'function' && define.amd) {
-        // AMD. Register as an anonymous module.
-        define(factory);
-    } else {
-        // Browser globals
-        window.WatchJS = factory();
-        window.watch = window.WatchJS.watch;
-        window.unwatch = window.WatchJS.unwatch;
-        window.callWatchers = window.WatchJS.callWatchers;
-    }
-}(function () {
-
-    var WatchJS = {
-        noMore: false,        // use WatchJS.suspend(obj) instead
-        useDirtyCheck: false // use only dirty checking to track changes.
-    },
-    lengthsubjects = [];
-    
-    var dirtyChecklist = [];
-    var pendingChanges = []; // used coalesce changes from defineProperty and __defineSetter__
-    
-    var supportDefineProperty = false;
-    try {
-        supportDefineProperty = Object.defineProperty && Object.defineProperty({},'x', {});
-    } catch(ex) {  /* not supported */  }
-
-    var isFunction = function (functionToCheck) {
-        var getType = {};
-        return functionToCheck && getType.toString.call(functionToCheck) == '[object Function]';
-    };
-
-    var isInt = function (x) {
-        return x % 1 === 0;
-    };
-
-    var isArray = function(obj) {
-        return Object.prototype.toString.call(obj) === '[object Array]';
-    };
-
-    var isObject = function(obj) {
-        return {}.toString.apply(obj) === '[object Object]';
-    };
-    
-    var getObjDiff = function(a, b){
-        var aplus = [],
-        bplus = [];
-
-        if(!(typeof a == "string") && !(typeof b == "string")){
-
-            if (isArray(a)) {
-                for (var i=0; i<a.length; i++) {
-                    if (b[i] === undefined) aplus.push(i);
-                }
-            } else {
-                for(var i in a){
-                    if (a.hasOwnProperty(i)) {
-                        if(b[i] === undefined) {
-                            aplus.push(i);
-                        }
-                    }
-                }
-            }
-
-            if (isArray(b)) {
-                for (var j=0; j<b.length; j++) {
-                    if (a[j] === undefined) bplus.push(j);
-                }
-            } else {
-                for(var j in b){
-                    if (b.hasOwnProperty(j)) {
-                        if(a[j] === undefined) {
-                            bplus.push(j);
-                        }
-                    }
-                }
-            }
-        }
-
-        return {
-            added: aplus,
-            removed: bplus
-        }
-    };
-
-    var clone = function(obj){
-
-        if (null == obj || "object" != typeof obj) {
-            return obj;
-        }
-
-        var copy = obj.constructor();
-
-        for (var attr in obj) {
-            copy[attr] = obj[attr];
-        }
-
-        return copy;        
-
-    }
-
-    var defineGetAndSet = function (obj, propName, getter, setter) {
-        try {
-            Object.observe(obj, function(changes) {
-                changes.forEach(function(change) {
-                    if (change.name === propName) {
-                        setter(change.object[change.name]);
-                    }
-                });
-            });            
-        } 
-        catch(e) {
-            try {
-                Object.defineProperty(obj, propName, {
-                    get: getter,
-                    set: function(value) {        
-                        setter.call(this,value,true); // coalesce changes
-                    },
-                    enumerable: true,
-                    configurable: true
-                });
-            } 
-            catch(e2) {
-                try{
-                    Object.prototype.__defineGetter__.call(obj, propName, getter);
-                    Object.prototype.__defineSetter__.call(obj, propName, function(value) {
-                        setter.call(this,value,true); // coalesce changes
-                    });
-                } 
-                catch(e3) {
-                    observeDirtyChanges(obj,propName,setter);
-                    //throw new Error("watchJS error: browser not supported :/")
-                }
-            }
-        }
-    };
-
-    var defineProp = function (obj, propName, value) {
-        try {
-            Object.defineProperty(obj, propName, {
-                enumerable: false,
-                configurable: true,
-                writable: false,
-                value: value
-            });
-        } catch(error) {
-            obj[propName] = value;
-        }
-    };
-
-    var observeDirtyChanges = function(obj,propName,setter) {
-        dirtyChecklist[dirtyChecklist.length] = {
-            prop:       propName,
-            object:     obj,
-            orig:       clone(obj[propName]),
-            callback:   setter
-        }        
-    }
-    
-    var watch = function () {
-
-        if (isFunction(arguments[1])) {
-            watchAll.apply(this, arguments);
-        } else if (isArray(arguments[1])) {
-            watchMany.apply(this, arguments);
-        } else {
-            watchOne.apply(this, arguments);
-        }
-
-    };
-
-
-    var watchAll = function (obj, watcher, level, addNRemove) {
-
-        if ((typeof obj == "string") || (!(obj instanceof Object) && !isArray(obj))) { //accepts only objects and array (not string)
-            return;
-        }
-
-        if(isArray(obj)) {
-            defineWatcher(obj, "__watchall__", watcher, level); // watch all changes on the array
-            if (level===undefined||level > 0) {
-                for (var prop = 0; prop < obj.length; prop++) { // watch objects in array
-                   watchAll(obj[prop],watcher,level, addNRemove);
-                }
-            }
-        } 
-        else {
-            var prop,props = [];
-            for (prop in obj) { //for each attribute if obj is an object
-                if (prop == "$val" || (!supportDefineProperty && prop === 'watchers')) {
-                    continue;
-                }
-
-                if (Object.prototype.hasOwnProperty.call(obj, prop)) {
-                    props.push(prop); //put in the props
-                }
-            }
-            watchMany(obj, props, watcher, level, addNRemove); //watch all items of the props
-        }
-
-
-        if (addNRemove) {
-            pushToLengthSubjects(obj, "$$watchlengthsubjectroot", watcher, level);
-        }
-    };
-
-
-    var watchMany = function (obj, props, watcher, level, addNRemove) {
-
-        if ((typeof obj == "string") || (!(obj instanceof Object) && !isArray(obj))) { //accepts only objects and array (not string)
-            return;
-        }
-
-        for (var i=0; i<props.length; i++) { //watch each property
-            var prop = props[i];
-            watchOne(obj, prop, watcher, level, addNRemove);
-        }
-
-    };
-
-    var watchOne = function (obj, prop, watcher, level, addNRemove) {
-        if ((typeof obj == "string") || (!(obj instanceof Object) && !isArray(obj))) { //accepts only objects and array (not string)
-            return;
-        }
-
-        if(isFunction(obj[prop])) { //dont watch if it is a function
-            return;
-        }
-        if(obj[prop] != null && (level === undefined || level > 0)){
-            watchAll(obj[prop], watcher, level!==undefined? level-1 : level); //recursively watch all attributes of this
-        }
-
-        defineWatcher(obj, prop, watcher, level);
-
-        if(addNRemove && (level === undefined || level > 0)){
-            pushToLengthSubjects(obj, prop, watcher, level);
-        }
-
-    };
-
-    var unwatch = function () {
-
-        if (isFunction(arguments[1])) {
-            unwatchAll.apply(this, arguments);
-        } else if (isArray(arguments[1])) {
-            unwatchMany.apply(this, arguments);
-        } else {
-            unwatchOne.apply(this, arguments);
-        }
-
-    };
-
-    var unwatchAll = function (obj, watcher) {
-
-        if (obj instanceof String || (!(obj instanceof Object) && !isArray(obj))) { //accepts only objects and array (not string)
-            return;
-        }
-
-        if (isArray(obj)) {
-            var props = ['__watchall__'];
-            for (var prop = 0; prop < obj.length; prop++) { //for each item if obj is an array
-                props.push(prop); //put in the props
-            }
-            unwatchMany(obj, props, watcher); //watch all itens of the props
-        } else {
-            var unwatchPropsInObject = function (obj2) {
-                var props = [];
-                for (var prop2 in obj2) { //for each attribute if obj is an object
-                    if (obj2.hasOwnProperty(prop2)) {
-                        if (obj2[prop2] instanceof Object) {
-                            unwatchPropsInObject(obj2[prop2]); //recurs into object props
-                        } else {
-                            props.push(prop2); //put in the props
-                        }
-                    }
-                }
-                unwatchMany(obj2, props, watcher); //unwatch all of the props
-            };
-            unwatchPropsInObject(obj);
-        }
-    };
-
-
-    var unwatchMany = function (obj, props, watcher) {
-
-        for (var prop2 in props) { //watch each attribute of "props" if is an object
-            if (props.hasOwnProperty(prop2)) {
-                unwatchOne(obj, props[prop2], watcher);
-            }
-        }
-    };
-
-    var timeouts = [],
-        timerID = null;
-    function clearTimerID() {
-        timerID = null;
-        for(var i=0; i< timeouts.length; i++) {
-            timeouts[i]();
-        }
-        timeouts.length = 0;
-    }
-    var getTimerID= function () {
-        if (!timerID)  {
-            timerID = setTimeout(clearTimerID);
-        }
-        return timerID;
-    }
-    var registerTimeout = function(fn) { // register function to be called on timeout
-        if (timerID==null) getTimerID();
-        timeouts[timeouts.length] = fn;
-    }
-    
-    // Track changes made to an array, object or an object's property 
-    // and invoke callback with a single change object containing type, value, oldvalue and array splices
-    // Syntax: 
-    //      trackChange(obj, callback, recursive, addNRemove)
-    //      trackChange(obj, prop, callback, recursive, addNRemove)
-    var trackChange = function() {
-        var fn = (isFunction(arguments[2])) ? trackProperty : trackObject ;
-        fn.apply(this,arguments);
-    }
-
-    // track changes made to an object and invoke callback with a single change object containing type, value and array splices
-    var trackObject= function(obj, callback, recursive, addNRemove) {
-        var change = null,lastTimerID = -1;
-        var isArr = isArray(obj);
-        var level,fn = function(prop, action, newValue, oldValue) {
-            var timerID = getTimerID();
-            if (lastTimerID!==timerID) { // check if timer has changed since last update
-                lastTimerID = timerID;
-                change = {
-                    type: 'update'
-                }
-                change['value'] = obj;
-                change['splices'] = null;
-                registerTimeout(function() {
-                    callback.call(this,change);
-                    change = null;
-                });
-            }
-            // create splices for array changes
-            if (isArr && obj === this && change !== null)  {                
-                if (action==='pop'||action==='shift') {
-                    newValue = [];
-                    oldValue = [oldValue];
-                }
-                else if (action==='push'||action==='unshift') {
-                    newValue = [newValue];
-                    oldValue = [];
-                }
-                else if (action!=='splice') { 
-                    return; // return here - for reverse and sort operations we don't need to return splices. a simple update will do
-                }
-                if (!change.splices) change.splices = [];
-                change.splices[change.splices.length] = {
-                    index: prop,
-                    deleteCount: oldValue ? oldValue.length : 0,
-                    addedCount: newValue ? newValue.length : 0,
-                    added: newValue,
-                    deleted: oldValue
-                };
-            }
-
-        }  
-        level = (recursive==true) ? undefined : 0;        
-        watchAll(obj,fn, level, addNRemove);
-    }
-    
-    // track changes made to the property of an object and invoke callback with a single change object containing type, value, oldvalue and splices
-    var trackProperty = function(obj,prop,callback,recursive, addNRemove) { 
-        if (obj && prop) {
-            watchOne(obj,prop,function(prop, action, newvalue, oldvalue) {
-                var change = {
-                    type: 'update'
-                }
-                change['value'] = newvalue;
-                change['oldvalue'] = oldvalue;
-                if (recursive && isObject(newvalue)||isArray(newvalue)) {
-                    trackObject(newvalue,callback,recursive, addNRemove);
-                }               
-                callback.call(this,change);
-            },0)
-            
-            if (recursive && isObject(obj[prop])||isArray(obj[prop])) {
-                trackObject(obj[prop],callback,recursive, addNRemove);
-            }                           
-        }
-    }
-    
-    
-    var defineWatcher = function (obj, prop, watcher, level) {
-        var newWatcher = false;
-        var isArr = isArray(obj);
-        
-        if (!obj.watchers) {
-            defineProp(obj, "watchers", {});
-            if (isArr) {
-                // watch array functions
-                watchFunctions(obj, function(index,action,newValue, oldValue) {
-                    addPendingChange(obj, index, action,newValue, oldValue);
-                    if (level !== 0 && newValue && (isObject(newValue) || isArray(newValue))) {
-                        var i,n, ln, wAll, watchList = obj.watchers[prop];
-                        if ((wAll = obj.watchers['__watchall__'])) {
-                            watchList = watchList ? watchList.concat(wAll) : wAll;
-                        }
-                        ln = watchList ?  watchList.length : 0;
-                        for (i = 0; i<ln; i++) {
-                            if (action!=='splice') {
-                                watchAll(newValue, watchList[i], (level===undefined)?level:level-1);
-                            }
-                            else {
-                                // watch spliced values
-                                for(n=0; n < newValue.length; n++) {
-                                    watchAll(newValue[n], watchList[i], (level===undefined)?level:level-1);
-                                }
-                            }
-                        }
-                    }
-                });
-            }
-        }
-
-        if (!obj.watchers[prop]) {
-            obj.watchers[prop] = [];
-            if (!isArr) newWatcher = true;
-        }
-
-        for (var i=0; i<obj.watchers[prop].length; i++) {
-            if(obj.watchers[prop][i] === watcher){
-                return;
-            }
-        }
-
-        obj.watchers[prop].push(watcher); //add the new watcher to the watchers array
-
-        if (newWatcher) {
-            var val = obj[prop];            
-            var getter = function () {
-                return val;                        
-            };
-
-            var setter = function (newval, delayWatcher) {
-                var oldval = val;
-                val = newval;                
-                if (level !== 0 
-                    && obj[prop] && (isObject(obj[prop]) || isArray(obj[prop]))
-                    && !obj[prop].watchers) {
-                    // watch sub properties
-                    var i,ln = obj.watchers[prop].length; 
-                    for(i=0; i<ln; i++) {
-                        watchAll(obj[prop], obj.watchers[prop][i], (level===undefined)?level:level-1);
-                    }
-                }
-
-                //watchFunctions(obj, prop);
-                
-                if (isSuspended(obj, prop)) {
-                    resume(obj, prop);
-                    return;
-                }
-
-                if (!WatchJS.noMore){ // this does not work with Object.observe
-                    //if (JSON.stringify(oldval) !== JSON.stringify(newval)) {
-                    if (oldval !== newval) {
-                        if (!delayWatcher) {
-                            callWatchers(obj, prop, "set", newval, oldval);
-                        }
-                        else {
-                            addPendingChange(obj, prop, "set", newval, oldval);
-                        }
-                        WatchJS.noMore = false;
-                    }
-                }
-            };
-
-            if (WatchJS.useDirtyCheck) {
-                observeDirtyChanges(obj,prop,setter);
-            }
-            else {
-                defineGetAndSet(obj, prop, getter, setter);
-            }
-        }
-
-    };
-
-    var callWatchers = function (obj, prop, action, newval, oldval) {
-        if (prop !== undefined) {
-            var ln, wl, watchList = obj.watchers[prop];
-            if ((wl = obj.watchers['__watchall__'])) {
-                watchList = watchList ? watchList.concat(wl) : wl;
-            }
-            ln = watchList ? watchList.length : 0;
-            for (var wr=0; wr< ln; wr++) {
-                watchList[wr].call(obj, prop, action, newval, oldval);
-            }
-        } else {
-            for (var prop in obj) {//call all
-                if (obj.hasOwnProperty(prop)) {
-                    callWatchers(obj, prop, action, newval, oldval);
-                }
-            }
-        }
-    };
-
-    var methodNames = ['pop', 'push', 'reverse', 'shift', 'sort', 'slice', 'unshift', 'splice'];
-    var defineArrayMethodWatcher = function (obj, original, methodName, callback) {
-        defineProp(obj, methodName, function () {
-            var index = 0;
-            var i,newValue, oldValue, response;                        
-            // get values before splicing array 
-            if (methodName === 'splice') {
-               var start = arguments[0];
-               var end = start + arguments[1];
-               oldValue = obj.slice(start,end);
-               newValue = [];
-               for(i=2;i<arguments.length;i++) {
-                   newValue[i-2] = arguments[i];
-               }
-               index = start;
-            } 
-            else {
-                newValue = arguments.length > 0 ? arguments[0] : undefined;
-            } 
-
-            response = original.apply(obj, arguments);
-            if (methodName !== 'slice') {
-                if (methodName === 'pop') {
-                    oldValue = response;
-                    index = obj.length;
-                }
-                else if (methodName === 'push') {
-                    index = obj.length-1;
-                }
-                else if (methodName === 'shift') {
-                    oldValue = response;
-                }
-                else if (methodName !== 'unshift' && newValue===undefined) {
-                    newValue = response;
-                }
-                callback.call(obj, index, methodName,newValue, oldValue)
-            }
-            return response;
-        });
-    };
-
-    var watchFunctions = function(obj, callback) {
-
-        if (!isFunction(callback) || !obj || (obj instanceof String) || (!isArray(obj))) {
-            return;
-        }
-
-        for (var i = methodNames.length, methodName; i--;) {
-            methodName = methodNames[i];
-            defineArrayMethodWatcher(obj, obj[methodName], methodName, callback);
-        }
-
-    };
-
-    var unwatchOne = function (obj, prop, watcher) {
-        if (prop) {
-            if (obj.watchers[prop]) {
-                if (watcher===undefined) {
-                    delete obj.watchers[prop]; // remove all property watchers
-                }
-                else {
-                    for (var i=0; i<obj.watchers[prop].length; i++) {
-                        var w = obj.watchers[prop][i];
-                        if (w == watcher) {
-                            obj.watchers[prop].splice(i, 1);
-                        }
-                    }
-                }
-            }
-        }
-        else
-        {
-            delete obj.watchers;
-        }
-        removeFromLengthSubjects(obj, prop, watcher);
-        removeFromDirtyChecklist(obj, prop);
-    };
-    
-    // suspend watchers until next update cycle
-    var suspend = function(obj, prop) {
-        if (obj.watchers) {
-            var name = '__wjs_suspend__'+(prop!==undefined ? prop : '');
-            obj.watchers[name] = true;
-        }
-    }
-    
-    var isSuspended = function(obj, prop) {
-        return obj.watchers 
-               && (obj.watchers['__wjs_suspend__'] || 
-                   obj.watchers['__wjs_suspend__'+prop]);
-    }
-    
-    // resumes preivously suspended watchers
-    var resume = function(obj, prop) {
-        registerTimeout(function() {
-            delete obj.watchers['__wjs_suspend__'];
-            delete obj.watchers['__wjs_suspend__'+prop];
-        })
-    }
-
-    var pendingTimerID = null;
-    var addPendingChange = function(obj,prop, mode, newval, oldval) {
-        pendingChanges[pendingChanges.length] = {
-            obj:obj,
-            prop: prop,
-            mode: mode,
-            newval: newval,
-            oldval: oldval
-        };
-        if (pendingTimerID===null) {
-            pendingTimerID = setTimeout(applyPendingChanges);
-        }
-    };
-    
-    
-    var applyPendingChanges = function()  {
-        // apply pending changes
-        var change = null;
-        pendingTimerID = null;
-        for(var i=0;i < pendingChanges.length;i++) {
-            change = pendingChanges[i];
-            callWatchers(change.obj, change.prop, change.mode, change.newval, change.oldval);
-        }
-        if (change) {
-            pendingChanges = [];
-            change = null;
-        }        
-    }
-
-    var loop = function(){
-
-        // check for new or deleted props
-        for(var i=0; i<lengthsubjects.length; i++) {
-
-            var subj = lengthsubjects[i];
-
-            if (subj.prop === "$$watchlengthsubjectroot") {
-
-                var difference = getObjDiff(subj.obj, subj.actual);
-
-                if(difference.added.length || difference.removed.length){
-                    if(difference.added.length){
-                        watchMany(subj.obj, difference.added, subj.watcher, subj.level - 1, true);
-                    }
-
-                    subj.watcher.call(subj.obj, "root", "differentattr", difference, subj.actual);
-                }
-                subj.actual = clone(subj.obj);
-
-
-            } else {
-
-                var difference = getObjDiff(subj.obj[subj.prop], subj.actual);
-
-                if(difference.added.length || difference.removed.length){
-                    if(difference.added.length){
-                        for (var j=0; j<subj.obj.watchers[subj.prop].length; j++) {
-                            watchMany(subj.obj[subj.prop], difference.added, subj.obj.watchers[subj.prop][j], subj.level - 1, true);
-                        }
-                    }
-
-                    callWatchers(subj.obj, subj.prop, "differentattr", difference, subj.actual);
-                }
-
-                subj.actual = clone(subj.obj[subj.prop]);
-
-            }
-
-        }
-        
-        // start dirty check
-        var n, value;
-        if (dirtyChecklist.length > 0) {
-            for (var i = 0; i < dirtyChecklist.length; i++) {
-                n = dirtyChecklist[i];
-                value = n.object[n.prop];
-                if (!compareValues(n.orig, value)) {
-                    n.orig = clone(value);
-                    n.callback(value);
-                }
-            }
-        }
-
-    };
-
-    var compareValues =  function(a,b) {
-        var i, state = true;
-        if (a!==b)  {
-            if (isObject(a)) {
-                for(i in a) {
-                    if (!supportDefineProperty && i==='watchers') continue;
-                    if (a[i]!==b[i]) {
-                        state = false;
-                        break;
-                    };
-                }
-            }
-            else {
-                state = false;
-            }
-        }
-        return state;
-    }
-    
-    var pushToLengthSubjects = function(obj, prop, watcher, level){
-
-        var actual;
-
-        if (prop === "$$watchlengthsubjectroot") {
-            actual =  clone(obj);
-        } else {
-            actual = clone(obj[prop]);
-        }
-
-        lengthsubjects.push({
-            obj: obj,
-            prop: prop,
-            actual: actual,
-            watcher: watcher,
-            level: level
-        });
-    };
-
-    var removeFromLengthSubjects = function(obj, prop, watcher){
-        for (var i=0; i<lengthsubjects.length; i++) {
-            var subj = lengthsubjects[i];
-
-            if (subj.obj == obj) {
-                if (!prop || subj.prop == prop) {
-                    if (!watcher || subj.watcher == watcher) {
-                        // if we splice off one item at position i
-                        // we need to decrement i as the array is one item shorter
-                        // so when we increment i in the loop statement we
-                        // will land at the correct index.
-                        // if it's not decremented, you won't delete all length subjects
-                        lengthsubjects.splice(i--, 1);
-                    }
-                }
-            }
-        }
-
-    };
-    
-    var removeFromDirtyChecklist = function(obj, prop){
-        var notInUse;
-        for (var i=0; i<dirtyChecklist.length; i++) {
-            var n = dirtyChecklist[i];
-            var watchers = n.object.watchers;
-            notInUse = (
-                n.object == obj 
-                && (!prop || n.prop == prop)
-                && watchers
-                && (!prop || !watchers[prop] || watchers[prop].length == 0 )
-            );
-            if (notInUse)  {
-                // we use the same syntax as in removeFromLengthSubjects
-                dirtyChecklist.splice(i--, 1);
-            }
-        }
-
-    };    
-
-    setInterval(loop, 50);
-
-    WatchJS.watch = watch;
-    WatchJS.unwatch = unwatch;
-    WatchJS.callWatchers = callWatchers;
-    WatchJS.suspend = suspend; // suspend watchers    
-    WatchJS.onChange = trackChange;  // track changes made to object or  it's property and return a single change object
-
-    return WatchJS;
-
-}));
-
-
-/***/ }),
 /* 23 */
 /***/ (function(module, exports) {
 
-module.exports = {"name":"capivarajs","version":"1.9.0-rc.5","description":"Um framework para criação de componentes.","main":"index.js","scripts":{"dev":"webpack-dev-server --config ./webpack.config.js","prod":"npm run test-once && webpack --config ./webpack.config.js && NODE_ENV=production webpack --config ./webpack.config.js","test":"karma start","test-once":"karma start --single-run"},"author":"Capivara Team.","license":"LGPL-3.0","dependencies":{"lodash":"^4.17.5","melanke-watchjs":"^1.3.1","object.observe":"^0.2.6"},"keywords":["frameworkjs","web components","front end","documentation","components","gumga","capivara","capivarajs","js","javascript","framework"],"devDependencies":{"@types/jasmine":"^2.6.3","@types/node":"^9.4.0","babel-core":"^6.26.0","babel-loader":"^7.1.2","babel-plugin-proxy":"^1.1.0","babel-polyfill":"^6.26.0","babel-preset-env":"^1.6.1","babel-preset-stage-0":"^6.24.1","css-loader":"^0.28.7","extract-text-webpack-plugin":"^3.0.2","file-loader":"^1.1.5","html-loader":"^0.5.1","intern":"^4.1.5","jasmine":"^2.8.0","jasmine-core":"^2.8.0","karma":"^1.7.1","karma-babel-preprocessor":"^7.0.0","karma-chrome-launcher":"^2.2.0","karma-cli":"^1.0.1","karma-coverage":"^1.1.1","karma-es6-shim":"^1.0.0","karma-jasmine":"^1.1.0","karma-jshint-preprocessor":"0.0.6","karma-mocha":"^1.3.0","karma-mocha-reporter":"^2.2.5","karma-phantomjs-launcher":"^1.0.4","karma-spec-reporter":"0.0.31","karma-typescript":"^3.0.8","karma-typescript-es6-transform":"^1.0.2","karma-typescript-preprocessor":"^0.3.1","karma-webpack":"^2.0.5","mocha":"^4.0.1","node-sass":"^4.7.2","phantomjs-polyfill":"0.0.2","phantomjs-polyfill-array-from":"^1.0.1","remap-istanbul":"^0.10.1","sass-loader":"^6.0.6","style-loader":"^0.19.0","ts-loader":"^3.2.0","typescript":"^2.7.2","uglifyjs-webpack-plugin":"^1.1.2","weakset":"^1.0.0","webpack":"^3.9.1","webpack-dev-server":"^2.9.5"}}
+module.exports = {"name":"capivarajs","version":"1.9.0-rc.5","description":"Um framework para criação de componentes.","main":"index.js","scripts":{"dev":"webpack-dev-server --config ./webpack.config.js","prod":"npm run test-once && webpack --config ./webpack.config.js && NODE_ENV=production webpack --config ./webpack.config.js","test":"karma start","test-once":"karma start --single-run"},"author":"Capivara Team.","license":"LGPL-3.0","dependencies":{"lodash":"^4.17.5"},"keywords":["frameworkjs","web components","front end","documentation","components","gumga","capivara","capivarajs","js","javascript","framework"],"devDependencies":{"@types/jasmine":"2.8.8","babel-core":"^6.26.0","babel-loader":"^7.1.2","babel-plugin-proxy":"^1.1.0","babel-polyfill":"^6.26.0","babel-preset-env":"^1.6.1","babel-preset-stage-0":"^6.24.1","css-loader":"^0.28.7","extract-text-webpack-plugin":"^3.0.2","file-loader":"^1.1.5","html-loader":"^0.5.1","intern":"^4.1.5","jasmine":"^2.8.0","jasmine-core":"^2.8.0","karma":"^1.7.1","karma-babel-preprocessor":"^7.0.0","karma-chrome-launcher":"^2.2.0","karma-cli":"^1.0.1","karma-coverage":"^1.1.1","karma-es6-shim":"^1.0.0","karma-jasmine":"^1.1.0","karma-jshint-preprocessor":"0.0.6","karma-mocha":"^1.3.0","karma-mocha-reporter":"^2.2.5","karma-spec-reporter":"0.0.31","karma-typescript":"^3.0.8","karma-typescript-es6-transform":"^1.0.2","karma-typescript-preprocessor":"^0.3.1","karma-webpack":"^2.0.5","mocha":"^4.0.1","node-sass":"^4.7.2","remap-istanbul":"^0.10.1","sass-loader":"^6.0.6","style-loader":"^0.19.0","ts-loader":"^3.2.0","typescript":"^2.7.2","uglifyjs-webpack-plugin":"^1.1.2","weakset":"^1.0.0","webpack":"^3.9.1","webpack-dev-server":"^2.9.5"}}
 
 /***/ })
 /******/ ]);

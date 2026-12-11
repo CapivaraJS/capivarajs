@@ -25,7 +25,7 @@ export class CPStyle {
 
     init() {
         try {
-            this.attribute.split(',')
+            Common.splitTopLevel(this.attribute, ',')
                 .map(attr => {
                     return {
                         key: attr.substring(0, attr.indexOf(':')).replace(/'/g, "").replace(/"/, '').replace(/{/g, '').replace(/}/, ''),

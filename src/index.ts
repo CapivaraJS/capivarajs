@@ -2,6 +2,8 @@ import {Controller} from './controller';
 import {Constants} from './constants';
 import {Component} from './component';
 
+declare const require: any;
+
 const packageJson = require('../package.json');
 
 (function (capivara) {
@@ -138,6 +140,11 @@ const packageJson = require('../package.json');
             },
             $on: function (evtName, callback) {
                 window['capivara'].$watchers.push({evtName, callback});
+            },
+            $off: function (evtName, callback) {
+                window['capivara'].$watchers = window['capivara'].$watchers.filter(watcher => {
+                    return !(watcher.evtName == evtName && (!callback || watcher.callback === callback));
+                });
             },
             $emit: function (evtName, ...args) {
                 window['capivara']

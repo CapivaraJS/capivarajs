@@ -9,9 +9,15 @@ module.exports = function (config) {
         // available frameworks: https://npmjs.org/browse/keyword/karma-adapter
         frameworks: ['jasmine', 'karma-typescript', 'es6-shim'],
 
+        plugins: [
+            'karma-jasmine',
+            'karma-chrome-launcher',
+            'karma-typescript',
+            'karma-es6-shim'
+        ],
+
         // list of files / patterns to load in the browser
         files: [
-            './node_modules/phantomjs-polyfill/bind-polyfill.js',
             'src/*.ts',
             'src/**/*.ts',
             'test/spec/*spec.ts'
@@ -31,7 +37,8 @@ module.exports = function (config) {
         karmaTypescriptConfig: {
             compilerOptions: {
                 target: "ES5",
-                lib: ["ES2015", "DOM"]
+                lib: ["ES2015", "DOM"],
+                types: ["jasmine"]
             }
         },
         // test results reporter to use
@@ -57,9 +64,15 @@ module.exports = function (config) {
         autoWatch: true,
 
 
-        // start these browsers
-        // available browser launchers: https://npmjs.org/browse/keyword/karma-launcher
-        browsers: ['PhantomJS'],
+        // Proxy-based reactivity requires a modern browser; PhantomJS is unsupported.
+        browsers: [process.env.KARMA_BROWSER || 'ChromeHeadlessNoSandbox'],
+
+        customLaunchers: {
+            ChromeHeadlessNoSandbox: {
+                base: 'ChromeHeadless',
+                flags: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
+            }
+        },
 
 
         // Continuous Integration mode

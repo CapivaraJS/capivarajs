@@ -1,6 +1,6 @@
 import { MapDom } from '../map/map-dom';
 import { Constants } from '../constants';
-import { eventNames } from 'cluster';
+import { createReactive, disposeReactive, reactivateReactive } from '../reactive';
 
 export class Scope {
 
@@ -12,6 +12,10 @@ export class Scope {
     public mapDom: MapDom;
 
     public watchers;
+
+    private reloadScheduled = false;
+
+    private scopeDestroyed = false;
 
     constructor(_element: HTMLElement){
         if(!_element || !_element.nodeName){
@@ -29,7 +33,34 @@ export class Scope {
     }
 
     createWatcherScope(){
-        Object['observe'](this.scope, (changes) => this.mapDom.reload());
+        this.scope = createReactive(this.scope, () => this.scheduleReload());
+    }
+
+    scheduleReload(){
+        if (this.scopeDestroyed || this.reloadScheduled) return;
+        this.reloadScheduled = true;
+        Promise.resolve().then(() => {
+            this.reloadScheduled = false;
+            if (!this.scopeDestroyed && this.mapDom) {
+                this.mapDom.reload();
+            }
+        });
+    }
+
+    activate(){
+        this.scopeDestroyed = false;
+        reactivateReactive(this.scope);
+    }
+
+    destroy(){
+        if (this.scopeDestroyed) return;
+        this.scopeDestroyed = true;
+        this.reloadScheduled = false;
+        disposeReactive(this.scope);
+    }
+
+    $destroy(){
+        this.destroy();
     }
 
     /** #Mudar não poderia ser adicionar a referencia do scope do componente no elemento do componente
@@ -40,7 +71,7 @@ export class Scope {
     addScope(element: any, scope: Scope){
         if(element && element.nodeName) element[Constants.SCOPE_ATTRIBUTE_NAME] = scope;
     }
-    
+
     $on = (evtName, callback) => {
         this.watchers.push({ evtName, callback });
     }
@@ -52,5 +83,5 @@ export class Scope {
             watcher.callback.call(...args);
         });
     }
-    
+
 }

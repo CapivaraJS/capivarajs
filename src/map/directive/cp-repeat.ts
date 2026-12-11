@@ -45,6 +45,8 @@ export class CPRepeat {
         Array.from(this.referenceNode.parentNode.childNodes)
             .forEach((elm: any) => {
                 if(elm.nodeName == this.originalElement.nodeName || elm.nodeName == '#comment' && elm.data == 'end repeat ' + this.attribute){
+                    const elmScope = elm.nodeName != '#comment' ? Common.getScope(elm) : null;
+                    if (elmScope && elm.classList && elm.classList.contains('binding-repeat') && elmScope.destroy) elmScope.destroy();
                     this.referenceNode.parentNode.removeChild(elm);
                 }
             })

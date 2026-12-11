@@ -29,7 +29,56 @@ describe('test method evalInContext', () => {
 
     it('Should return the value of the math operation', () => {
         expect(Common.evalInContext('numberOne + ((10 * numberTwo) / 25)', { numberOne: 70, numberTwo: 80 })).toEqual(102);
-    })
+    });
+
+    it('Should resolve nested paths, indexes and missing values', () => {
+        const context = { pessoa: { nome: 'Ana' }, items: [10, 20, 30] };
+        expect(Common.evalInContext('pessoa.nome', context)).toEqual('Ana');
+        expect(Common.evalInContext('items[1]', context)).toEqual(20);
+        expect(Common.evalInContext('pessoa.missing.deep', context)).toEqual(undefined);
+        expect(Common.evalInContext('missing', {})).toEqual(undefined);
+    });
+
+    it('Should evaluate comparisons, logical and ternary expressions', () => {
+        expect(Common.evalInContext('contador == 2', { contador: 2 })).toEqual(true);
+        expect(Common.evalInContext('contador == 2 ? \'two\' : \'other\'', { contador: 3 })).toEqual('other');
+        expect(Common.evalInContext('a && b', { a: true, b: false })).toEqual(false);
+        expect(Common.evalInContext('a || b', { a: false, b: 'fallback' })).toEqual('fallback');
+        expect(Common.evalInContext('!visible', { visible: false })).toEqual(true);
+        expect(Common.evalInContext('-number', { number: 5 })).toEqual(-5);
+        expect(Common.evalInContext('total % 3', { total: 10 })).toEqual(1);
+    });
+
+    it('Should short-circuit logical expressions without calling missing functions', () => {
+        expect(Common.evalInContext('false && missing()', {})).toEqual(false);
+        expect(Common.evalInContext('true || missing()', {})).toEqual(true);
+    });
+
+    it('Should call context functions with the correct receiver', () => {
+        const context = {
+            prefix: 'hi',
+            greet: function (name) { return this.prefix + ' ' + name; }
+        };
+        expect(Common.evalInContext('greet(\'Ana\')', context)).toEqual('hi Ana');
+        expect(Common.evalInContext('nested.greet()', { nested: { value: 7, greet: function () { return this.value; } } })).toEqual(7);
+    });
+
+    it('Should evaluate literals and string concatenation', () => {
+        expect(Common.evalInContext('\'red\'', {})).toEqual('red');
+        expect(Common.evalInContext('true', {})).toEqual(true);
+        expect(Common.evalInContext('null', {})).toEqual(null);
+        expect(Common.evalInContext('name + \'!\'', { name: 'Ana' })).toEqual('Ana!');
+        expect(Common.evalInContext('', {})).toEqual(undefined);
+    });
+
+    it('Should throw a syntax error for invalid expressions instead of dynamic code evaluation', () => {
+        expect(() => Common.evalInContext('a +', { a: 1 })).toThrow();
+        expect(() => Common.evalInContext('a b', { a: 1, b: 2 })).toThrow();
+    });
+
+    it('splitTopLevel should only split at the top level', () => {
+        expect(Common.splitTopLevel('a, f(b, c), \'x,y\', {k: 1, j: 2}')).toEqual(['a', ' f(b, c)', ' \'x,y\'', ' {k: 1, j: 2}']);
+    });
 
 });
 

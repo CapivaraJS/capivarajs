@@ -1,29 +1,63 @@
 import * as _ from 'lodash';
 import { Constants } from './constants';
+import { evaluateExpression } from './expression';
 
 export namespace Common {
 
     /**
-     * @description Executa o eval alterando as propriedades do source para seus determinados valores dentro do contexto.
-     * @param source
-     * @param context
+     * @description Avalia uma expressão segura no contexto informado, sem
+     * avaliação dinâmica de código. O nome é mantido por compatibilidade.
+     * @param source Expressão (caminho, literal ou operação) a ser avaliada.
+     * @param context Objeto/escopo a partir do qual os identificadores são resolvidos.
      */
     export function evalInContext(source, context) {
-        if (source) {
-            source.split(' ').forEach(word => {
-                let firstKey = getFirstKey(word);
-                if (firstKey && word && context && context.hasOwnProperty(firstKey)) {
-                    word = word.split('(').join('').split(')').join('').replace(/!/g, '');
-                    let value = _.get(context, word.replace(/ /g, ''));
-                    if (window['capivara'].isString(value)) {
-                        source = source.replace(word, value != null ? "'" + value + "'" : null);
-                    } else {
-                        source = source.replace(word, value != null ? value : null);
-                    }
-                }
-            });
+        return evaluateExpression(source, context);
+    }
+
+    export function evaluateExpressionInContext(source, context) {
+        return evaluateExpression(source, context);
+    }
+
+    /**
+     * @description Divide `source` pelo delimitador somente no nível mais
+     * externo (respeitando parênteses, colchetes, chaves e strings).
+     */
+    export function splitTopLevel(source, delimiter = ',') {
+        const parts = [];
+        let current = '';
+        let depthParen = 0, depthBracket = 0, depthBrace = 0;
+        let quote = null;
+        let escaped = false;
+        const text = source || '';
+        for (let i = 0; i < text.length; i++) {
+            const ch = text.charAt(i);
+            if (quote) {
+                current += ch;
+                if (escaped) escaped = false;
+                else if (ch === '\\') escaped = true;
+                else if (ch === quote) quote = null;
+                continue;
+            }
+            if (ch === '\'' || ch === '"') {
+                quote = ch;
+                current += ch;
+                continue;
+            }
+            if (ch === '(') depthParen++;
+            else if (ch === ')') depthParen--;
+            else if (ch === '[') depthBracket++;
+            else if (ch === ']') depthBracket--;
+            else if (ch === '{') depthBrace++;
+            else if (ch === '}') depthBrace--;
+            if (ch === delimiter && depthParen === 0 && depthBracket === 0 && depthBrace === 0) {
+                parts.push(current);
+                current = '';
+                continue;
+            }
+            current += ch;
         }
-        return eval(source.replace(/NaN/, 0));
+        parts.push(current);
+        return parts;
     }
 
     export function getFirstKey(str: string) {
@@ -75,13 +109,16 @@ export namespace Common {
     export function executeFunctionCallback(element, attribute) {
         let callback = getCallbackClick(element, attribute);
         if (callback && !isNative(callback)) {
-            let params = attribute.substring(attribute.indexOf('(') + 1, attribute.length - 1), args = [];
-            let context = getScope(element);
-            params.split(',').forEach(param => {
-                let valueScope = evalInContext(param, context.scope);
-                args.push(valueScope == undefined ? evalInContext(param, context.scope) : valueScope);
-            });
-            return callback.call(context.scope[context.mapDom.element.$instance.config.controllerAs], ...args);
+            const openIndex = attribute.indexOf('(');
+            const closeIndex = attribute.lastIndexOf(')');
+            let params = (openIndex !== -1 && closeIndex > openIndex) ? attribute.substring(openIndex + 1, closeIndex) : '';
+            const args = [];
+            if (params.trim()) {
+                splitTopLevel(params).forEach(param => {
+                    args.push(evalInContext(param.trim(), getScope(element).scope));
+                });
+            }
+            return callback.call(getScope(element).scope[getScope(element).mapDom.element.$instance.config.controllerAs], ...args);
         }
     }
 
@@ -124,4 +161,3 @@ export namespace Common {
     }
 
 }
-

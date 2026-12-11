@@ -1,10 +1,9 @@
 import * as _ from 'lodash';
-import 'object.observe';
-import WatchJS from 'melanke-watchjs';
 import { Constants } from './constants';
 import { Common } from './common';
 import { ComponentConfig } from './component.config';
 import { CPIf } from "./map/directive/cp-if";
+import { createReactive, disposeReactive, isReactive, makeReactiveAccessors, subscribeReactive } from './reactive';
 
 export class ComponentInstance {
 
@@ -16,6 +15,13 @@ export class ComponentInstance {
     constantsValue = {};
     functionsValue = {};
     bindingsValue = {};
+
+    private bindingDisposers: Array<() => void> = [];
+    private bindingValues = {};
+    private contextFirstSegmentSyncs = {};
+    private disposed = false;
+    private domListenerRegistered = false;
+    private domNodeRemovedHandler = () => setTimeout(() => { if (!document.body.contains(this.element)) this.destroy(); }, 0);
 
     constructor(_element, _config: ComponentConfig) {
         _config.controllerAs = _config.controllerAs || '$ctrl';
@@ -34,13 +40,46 @@ export class ComponentInstance {
         });
     }
 
+    private scheduleScopeReload() {
+        const scope = Common.getScope(this.element);
+        if (scope && scope.scheduleReload) scope.scheduleReload();
+    }
+
+    private isClassController(controller: any): boolean {
+        return /^class[\s{]/.test(Function.prototype.toString.call(controller).replace(/^\s+/, ''));
+    }
+
+    private createControllerInstance() {
+        const controller: any = this.config.controller;
+        const notify = () => this.scheduleScopeReload();
+        if (this.isClassController(controller)) {
+            const instance = new controller(this.componentScope);
+            return makeReactiveAccessors(instance, notify);
+        }
+        const target = Object.create(controller.prototype || Object.prototype);
+        const reactiveInstance = createReactive(target, notify);
+        const returned = controller.call(reactiveInstance, this.componentScope);
+        if (returned !== null && (typeof returned === 'object' || typeof returned === 'function') && returned !== reactiveInstance) {
+            if (returned && typeof returned === 'object' && !returned.nodeType && !(returned instanceof Date)) {
+                const proto = Object.getPrototypeOf(returned);
+                if (proto === Object.prototype || proto === null || Array.isArray(returned)) {
+                    return createReactive(returned, notify);
+                }
+                return makeReactiveAccessors(returned, notify);
+            }
+            return returned;
+        }
+        return reactiveInstance;
+    }
+
     initController() {
         if (this.destroyed) {
+            this.disposed = false;
+            const existingScope = Common.getScope(this.element);
+            if (existingScope && existingScope.activate) existingScope.activate();
+            this.registerDomRemovedListener();
             if (this.config.controller) {
-                this.componentScope[this.config.controllerAs] = new this.config.controller(this.componentScope);
-                Object['observe'](this.componentScope[this.config.controllerAs], (changes) => {
-                    Common.getScope(this.element).mapDom.reload();
-                });
+                this.componentScope[this.config.controllerAs] = this.createControllerInstance();
             }
             this.applyContains();
             this.applyFunctions();
@@ -53,6 +92,18 @@ export class ComponentInstance {
         }
     }
 
+    private registerDomRemovedListener() {
+        if (this.domListenerRegistered) return;
+        this.domListenerRegistered = true;
+        window['capivara'].$on('DOMNodeRemoved', this.domNodeRemovedHandler);
+    }
+
+    private removeDomRemovedListener() {
+        if (!this.domListenerRegistered) return;
+        this.domListenerRegistered = false;
+        if (window['capivara'].$off) window['capivara'].$off('DOMNodeRemoved', this.domNodeRemovedHandler);
+    }
+
     /**
      * @description Renderiza o template no elemento.
      */
@@ -60,21 +111,38 @@ export class ComponentInstance {
         if (!this.element.hasAttribute(Constants.IF_ATTRIBUTE_NAME)) {
             this.initController();
         }
-        /**
-         * @description Olhamos o evento global para ser possível desparar o evento destroy nos controllers.
-         */
-        window['capivara'].$on('DOMNodeRemoved', () => setTimeout(() => { if (!document.body.contains(this.element)) this.destroy(); }, 0));
+        this.registerDomRemovedListener();
     }
 
     /**
      * @description Função executada quando o elemento é destruído do documento.
      */
     destroy() {
+        if (this.disposed) {
+            this.destroyed = true;
+            return;
+        }
+        this.disposed = true;
         this.destroyed = true;
-        if (this.componentScope[this.config.controllerAs] && this.componentScope[this.config.controllerAs].$destroy) {
-            this.componentScope[this.config.controllerAs].$destroy();
+        const controllerInstance = this.componentScope && this.config ? this.componentScope[this.config.controllerAs] : null;
+        try {
+            if (controllerInstance && controllerInstance.$destroy) {
+                controllerInstance.$destroy();
+            }
+        } finally {
+            const disposers = this.bindingDisposers.slice().reverse();
+            this.bindingDisposers = [];
+            this.contextFirstSegmentSyncs = {};
+            disposers.forEach(dispose => {
+                try { dispose(); } catch (e) { }
+            });
+            if (controllerInstance) disposeReactive(controllerInstance);
+            const scope = Common.getScope(this.element);
+            if (scope && scope.destroy) scope.destroy();
+            this.removeDomRemovedListener();
         }
     }
+
 
 
     /**
@@ -113,28 +181,90 @@ export class ComponentInstance {
     * @description Observa o componente quando houver alteração é modificado o contexto
     */
     createObserverScope(_bindings, key) {
-        WatchJS.watch(Common.getScope(this.element).scope[this.config.controllerAs]['$bindings'], key,
-            () => {
-                _.set(this.contextObj, _bindings[key], Common.getScope(this.element).scope[this.config.controllerAs]['$bindings'][key]);
-                Common.getScope(this.element).mapDom.reload();
-            });
+        const syncFromScope = () => {
+            if (this.disposed) return;
+            const scope = Common.getScope(this.element);
+            if (!scope || !scope.scope) return;
+            const ctrlPath = this.config.controllerAs + '.$bindings.' + key;
+            const compatPath = '$bindings.' + key;
+            let value: any;
+            if (_.has(scope.scope, ctrlPath)) {
+                value = _.get(scope.scope, ctrlPath);
+            } else if (_.has(scope.scope, compatPath)) {
+                value = _.get(scope.scope, compatPath);
+            } else {
+                return;
+            }
+            if (_.isEqual(value, this.bindingValues[key])) {
+                // O valor pode ter vindo apenas pelo caminho de compatibilidade.
+                const compatValue = _.get(scope.scope, compatPath);
+                if (!_.has(scope.scope, ctrlPath) || _.isEqual(compatValue, value)) return;
+                value = compatValue;
+                if (_.isEqual(value, this.bindingValues[key])) return;
+            }
+            this.bindingValues[key] = value;
+            _.set(this.contextObj, _bindings[key], value);
+        };
 
-        //Mantém compatibilidade
-        WatchJS.watch(Common.getScope(this.element).scope['$bindings'], key,
-            () => {
-                _.set(this.contextObj, _bindings[key], Common.getScope(this.element).scope['$bindings'][key]);
-                Common.getScope(this.element).mapDom.reload();
-            });
+        const scope = Common.getScope(this.element);
+        if (scope && scope.scope) {
+            this.bindingDisposers.push(subscribeReactive(scope.scope, syncFromScope));
+            const controllerInstance = scope.scope[this.config.controllerAs];
+            if (controllerInstance && controllerInstance !== scope.scope) {
+                this.bindingDisposers.push(subscribeReactive(controllerInstance, syncFromScope));
+            }
+        }
     }
 
     /**
      * @description Observa o contexto, quando houver alteração é modificado no escopo do componente
      */
     createObserverContext(_bindings, key) {
-        WatchJS.watch(this.contextObj, this.getFirstAttribute(_bindings, key),
-            () => {
-                this.setAttributeValue(_bindings, key);
+        const syncFromContext = () => {
+            if (this.disposed) return;
+            const value = _.get(this.contextObj, _bindings[key]);
+            if (_.isEqual(value, this.bindingValues[key])) return;
+            this.setAttributeValue(_bindings, key);
+        };
+
+        if (!this.contextObj || typeof this.contextObj !== 'object') return;
+
+        if (isReactive(this.contextObj)) {
+            this.bindingDisposers.push(subscribeReactive(this.contextObj, syncFromContext));
+            return;
+        }
+
+        const first = this.getFirstAttribute(_bindings, key);
+        const syncs = this.contextFirstSegmentSyncs[first] || (this.contextFirstSegmentSyncs[first] = []);
+        syncs.push(syncFromContext);
+        if (syncs.length > 1) return;
+
+        const contextObject = this.contextObj;
+        let stored = contextObject[first];
+        try {
+            Object.defineProperty(contextObject, first, {
+                configurable: true,
+                enumerable: true,
+                get: () => stored,
+                set: (newValue) => {
+                    if (newValue === stored) return;
+                    stored = newValue;
+                    const callbacks = (this.contextFirstSegmentSyncs[first] || []).slice();
+                    callbacks.forEach(callback => callback());
+                }
             });
+            this.bindingDisposers.push(() => {
+                Object.defineProperty(contextObject, first, {
+                    configurable: true,
+                    enumerable: true,
+                    writable: true,
+                    value: stored
+                });
+            });
+        } catch (e) {
+            this.contextObj = createReactive(contextObject, () => syncFromContext());
+            this.bindingDisposers.push(subscribeReactive(this.contextObj, syncFromContext));
+        }
     }
 
     getFirstAttribute(_bindings, key) {
@@ -142,9 +272,11 @@ export class ComponentInstance {
     }
 
     setAttributeValue(_bindings, key) {
-        _.set(Common.getScope(this.element).scope, this.config.controllerAs + '.$bindings.' + key, _.get(this.contextObj, _bindings[key]));
+        const value = _.get(this.contextObj, _bindings[key]);
+        this.bindingValues[key] = value;
+        _.set(Common.getScope(this.element).scope, this.config.controllerAs + '.$bindings.' + key, value);
         //Mantém compatibilidade
-        _.set(Common.getScope(this.element).scope, '$bindings.' + key, _.get(this.contextObj, _bindings[key]));
+        _.set(Common.getScope(this.element).scope, '$bindings.' + key, value);
         Common.getScope(this.element).mapDom.reload();
     }
 

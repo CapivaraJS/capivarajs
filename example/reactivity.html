@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CapivaraJS — demo de reatividade</title>
+    <style>
+        body { font-family: sans-serif; margin: 2rem auto; max-width: 720px; }
+        .done { text-decoration: line-through; color: #888; }
+        .card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem 1.25rem; margin: 1rem 0; }
+        button { margin: 0 .25rem; }
+        input { margin: .25rem 0; }
+    </style>
+</head>
+<body>
+    <h1>Demo de reatividade (Proxy + expressões seguras)</h1>
+    <p>Edite os campos, adicione tarefas e use os botões: tudo reage sem reload.</p>
+
+    <demo-app #demoApp></demo-app>
+
+    <script src="../dist/capivara.js"></script>
+    <script>
+        // ---------- componente filho (bindings) ----------
+        capivara.component('demo-child', {
+            template: `
+                <div class="card">
+                    <strong>Filho (binding):</strong>
+                    <p>[[ $ctrl.$bindings.texto ]]</p>
+                </div>
+            `,
+            bindings: ['texto'],
+            controller: function () { }
+        });
+
+        // ---------- componente principal ----------
+        capivara.component('demo-app', {
+            template: `
+                <div class="card">
+                    <h2>Contador: [[ $ctrl.contador ]]</h2>
+                    <p cp-if="$ctrl.contador == 0">Status: zerado</p>
+                    <p cp-else-if="$ctrl.contador < 5">Status: baixo</p>
+                    <p cp-else>Status: alto</p>
+                    <p cp-show="$ctrl.contador >= 5">cp-show: aparece a partir de 5</p>
+                    <p cp-style="{color: $ctrl.contador >= 5 ? 'darkgreen' : 'darkred'}">
+                        cp-style muda a cor conforme o contador
+                    </p>
+                    <p cp-class="{destaque: $ctrl.contador >= 5}">cp-class adiciona fundo quando &gt;= 5</p>
+                    <button cp-click="$ctrl.alterar(-1)">-1</button>
+                    <button cp-click="$ctrl.alterar(1)">+1</button>
+                    <button cp-click="$ctrl.alterar(5)">+5</button>
+                </div>
+
+                <div class="card">
+                    <h2>Objeto aninhado + cp-model</h2>
+                    <p>Olá, [[ $ctrl.pessoa.nome ]] de [[ $ctrl.pessoa.cidade ]]!</p>
+                    <label>Nome <input cp-model="$ctrl.pessoa.nome"/></label><br>
+                    <label>Cidade <input cp-model="$ctrl.pessoa.cidade"/></label>
+                </div>
+
+                <div class="card">
+                    <h2>Array + cp-repeat ([[ $ctrl.tarefas.length ]] tarefas)</h2>
+                    <input cp-model="$ctrl.novaTarefa" placeholder="Nova tarefa"/>
+                    <button cp-click="$ctrl.adicionar()">Adicionar</button>
+                    <ul>
+                        <li cp-repeat="tarefa in $ctrl.tarefas">
+                            <span cp-class="{done: tarefa.feita}">[[ tarefa.titulo ]]</span>
+                            <button cp-click="$ctrl.alternar(tarefa)">alternar</button>
+                            <button cp-click="$ctrl.remover(tarefa)">remover</button>
+                        </li>
+                    </ul>
+                </div>
+
+                <demo-child #demoFilho></demo-child>
+
+                <div class="card">
+                    <h2>Binding (pai → filho e filho → pai)</h2>
+                    <label>Texto do filho <input cp-model="$ctrl.tituloDemo"/></label>
+                    <button cp-click="$ctrl.mudarTextoFilho()">filho muda o texto</button>
+                </div>
+            `,
+            controller: function () {
+                const $ctrl = this;
+
+                $ctrl.contador = 0;
+                $ctrl.pessoa = { nome: 'Mateus', cidade: 'Capivara City' };
+                $ctrl.novaTarefa = '';
+                $ctrl.tituloDemo = 'Texto inicial do pai';
+                $ctrl.tarefas = [
+                    { titulo: 'Estudar Proxy', feita: true },
+                    { titulo: 'Remover Object.observe', feita: false }
+                ];
+
+                $ctrl.alterar = function (delta) { $ctrl.contador += delta; };
+
+                $ctrl.adicionar = function () {
+                    if (!$ctrl.novaTarefa.trim()) return;
+                    $ctrl.tarefas.push({ titulo: $ctrl.novaTarefa.trim(), feita: false });
+                    $ctrl.novaTarefa = '';
+                };
+
+                $ctrl.alternar = function (tarefa) { tarefa.feita = !tarefa.feita; };
+
+                $ctrl.remover = function (tarefa) {
+                    const indice = $ctrl.tarefas.indexOf(tarefa);
+                    if (indice !== -1) $ctrl.tarefas.splice(indice, 1);
+                };
+
+                $ctrl.mudarTextoFilho = function () {
+                    const filho = document.querySelector('demo-child');
+                    filho.$instance.componentScope.$ctrl.$bindings.texto = 'Texto vindo do filho';
+                };
+
+                $ctrl.$onInit = function () {
+                    capivara.componentBuilder('demoFilho')
+                        .context($ctrl)
+                        .bindings({ texto: 'tituloDemo' })
+                        .build();
+                };
+            }
+        });
+
+        capivara.componentBuilder('demoApp').build();
+    </script>
+    <style>.destaque { background: #ffe58a; display: inline-block; padding: 0 .3rem; }</style>
+</body>
+</html>
